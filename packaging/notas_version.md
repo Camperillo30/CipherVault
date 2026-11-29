@@ -1,5 +1,4 @@
 ### Novedades
 
-- **Licencias más difíciles de falsificar.** El sello que protege el plan guardado en tu equipo ahora usa una clave que no está en el código público. La primera vez que entres con esta versión, CipherVault vuelve a verificar tu licencia con el servidor y muestra «Licencia restaurada» (necesita internet esa vez).
-- **Mac con Intel.** Además de la versión para Apple Silicon (M1 o posterior), ahora hay una versión para Mac con procesador Intel.
-- Se dejó de publicar la versión portable de Windows: usa el instalador.
+- **Ventana de la contraseña maestra renovada.** Al ver detalles, editar o duplicar una contraseña (y en las demás acciones que la piden), la ventana ahora es más grande, usa los colores de la app y tiene un botón **Mostrar** para ver lo que escribiste y saber si está bien antes de aceptar. También avisa si Bloq Mayús está activado.
+- Al agregar una contraseña, el primer campo ahora se llama simplemente **Servicio** (la página web va en su propio campo).

@@ -1254,7 +1254,7 @@ def get_features(version: str) -> dict:
 #  MARCA / COPYRIGHT
 # ══════════════════════════════════════════════
 APP_NAME = "CipherVault"
-APP_VERSION = "3.3.1"   # build.ps1 la usa para nombrar el instalador
+APP_VERSION = "3.3.2"   # build.ps1 la usa para nombrar el instalador
 SUPPORT_EMAIL = "ciphervaultpass@gmail.com"
 APP_AUTHOR = "S.C.A"
 APP_COPYRIGHT_YEAR = "2026"
@@ -3171,7 +3171,7 @@ class CipherVaultApp:
         form = self._card(f, padx=28, pady=24)
         form.pack(fill="x")
 
-        self._label(form, "Servicio / Sitio web:", bold=True, color=C["muted"]).grid(row=0, column=0, sticky="w", pady=6)
+        self._label(form, "Servicio:", bold=True, color=C["muted"]).grid(row=0, column=0, sticky="w", pady=6)
         self.add_service  = tk.StringVar(value=prefill.get("service", ""))
         ttk.Entry(form, textvariable=self.add_service, width=40).grid(row=0, column=1, padx=12, pady=6)
 
@@ -3292,8 +3292,7 @@ class CipherVaultApp:
         if remaining:
             messagebox.showerror("Espera un momento", f"Demasiados intentos. Intenta de nuevo en {remaining} segundos.")
             return None
-        mp = simpledialog.askstring("Contraseña maestra",
-                                    "Ingresa tu contraseña maestra:", show="*")
+        mp = self._ask_secret("Contraseña maestra", "Ingresa tu contraseña maestra para continuar:")
         if not mp:
             return None
         with db() as conn:
@@ -3304,6 +3303,77 @@ class CipherVaultApp:
             return None
         self._clear_failures(username)
         return mp
+
+    def _ask_secret(self, title: str, prompt: str) -> str | None:
+        """Ventana para escribir una contraseña con los colores de la app: más grande que el
+        diálogo del sistema, con botón para mostrar/ocultar lo escrito (así se ve si hay un
+        error) y aviso de Bloq Mayús. Devuelve el texto o None si se cancela."""
+        result = {"value": None}
+        win = tk.Toplevel(self.root)
+        win.title(title)
+        win.configure(bg=C["bg"])
+        win.resizable(False, False)
+        self._set_popup_geometry(win, 520, 300)
+        try:
+            win.transient(self.root)
+        except tk.TclError:
+            pass
+
+        body = self._card(win, padx=28, pady=22)
+        body.pack(fill="both", expand=True, padx=self._s(16), pady=self._s(16))
+        self._label(body, f"🔑 {title}", font_size=16, bold=True, color=C["primary"]).pack(anchor="w")
+        self._label(body, prompt, color=C["muted"], font_size=10, wraplength=self._s(440),
+                    justify="left").pack(anchor="w", pady=(6, 12))
+
+        row = tk.Frame(body, bg=C["card"])
+        row.pack(fill="x")
+        value = tk.StringVar()
+        entry = ttk.Entry(row, textvariable=value, show="•", font=("Segoe UI", 12))
+        entry.pack(side="left", fill="x", expand=True)
+
+        def toggle():
+            hidden = entry.cget("show") == "•"
+            entry.config(show="" if hidden else "•")
+            eye.config(text="🙈 Ocultar" if hidden else "👁️ Mostrar")
+            entry.focus_set()
+        eye = self._btn(row, "👁️ Mostrar", toggle)
+        eye.pack(side="left", padx=(8, 0))
+
+        caps = self._label(body, "", color=C["warning"], font_size=9)
+        caps.pack(anchor="w", pady=(6, 0))
+
+        def check_caps(event):
+            state = getattr(event, "state", 0)
+            if not isinstance(state, int):      # en FocusIn Tk puede mandar texto
+                return
+            on = bool(state & 0x2)
+            caps.config(text="⚠️ Bloq Mayús está activado" if on else "")
+        entry.bind("<KeyRelease>", check_caps, add="+")
+        entry.bind("<FocusIn>", check_caps, add="+")
+
+        def accept(_event=None):
+            result["value"] = value.get()
+            win.destroy()
+
+        def cancel(_event=None):
+            win.destroy()
+
+        buttons = tk.Frame(body, bg=C["card"])
+        buttons.pack(fill="x", pady=(14, 0))
+        self._btn(buttons, "Cancelar", cancel).pack(side="right")
+        self._btn(buttons, "Aceptar", accept, "Primary.TButton").pack(side="right", padx=(0, 8))
+
+        win.bind("<Return>", accept)
+        win.bind("<KP_Enter>", accept)
+        win.bind("<Escape>", cancel)
+        win.protocol("WM_DELETE_WINDOW", cancel)
+        try:
+            win.grab_set()
+        except tk.TclError:
+            pass
+        entry.focus_set()
+        self.root.wait_window(win)
+        return result["value"]
 
     def _get_pwd_data(self) -> dict | None:
         """Obtiene y descifra (contraseña, servicio, usuario y notas) la entrada seleccionada en la tabla."""

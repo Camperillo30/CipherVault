@@ -30,6 +30,8 @@ def ui(monkeypatch, tmp_path):
     # Ventana de opciones (_choose): las pruebas fijan la respuesta en app.choices.
     app.choices = []
     monkeypatch.setattr(app, "_choose", lambda *a, **k: app.choices.pop(0) if app.choices else None)
+    # La contraseña maestra se pide con una ventana propia (_ask_secret): usa las mismas respuestas.
+    monkeypatch.setattr(app, "_ask_secret", lambda *a, **k: answers.pop(0))
     app.calls, app.answers = calls, answers
     yield app
     try:
