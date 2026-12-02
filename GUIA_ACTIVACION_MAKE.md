@@ -126,3 +126,10 @@ Si un cliente ya usó sus 3 equipos y cambia uno de ellos (o reinstala Windows y
 - El secreto de firma viaja dentro del `.exe`; quien lo extraiga podría fabricar respuestas "válidas" para sí mismo. Es un freno razonable para un producto de este precio, pero no una protección absoluta: la alternativa sería un servicio propio que firme con Ed25519 (la app solo tendría la clave pública).
 - El identificador del equipo sale de Windows (`MachineGuid`): clonar un disco completo a otro PC también clona el identificador.
 - Sin firma de código del `.exe`, Windows y los antivirus seguirán mostrando avisos.
+
+## Correo de aviso de vencimiento
+
+- En el escenario de compra, cada rama de CipherVault con vencimiento (Premium mensual y anual, y los cuatro paquetes de Equipo) guarda o actualiza un registro `aviso-<sha256 del email>-<plan>` en `CipherVault_codigos` con `email`, `vence`, `link` (el link de Wompi para renovar) y `aviso`. Si el cliente renueva antes de que venza, `vence` se suma al anterior, igual que en la app.
+- El escenario de canje tiene una ruta extra, «Aviso diario de vencimiento»: con `action = avisos` y la clave correcta en `nonce`, busca los registros que vencen en los próximos 5 días y todavía no tienen aviso para esa fecha, envía el correo y anota `aviso = vence`.
+- La dispara una vez al día GitHub Actions (`.github/workflows/avisos.yml`), porque el plan gratis de Make solo permite 2 escenarios activos. Hay que crear el secreto `CIPHERVAULT_AVISOS_TOKEN` en el repositorio con la clave que exige ese filtro de Make.
+- Probar: Actions → Avisos de vencimiento → Run workflow.

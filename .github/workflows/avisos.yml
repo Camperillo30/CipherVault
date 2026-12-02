@@ -1,0 +1,39 @@
+# Aviso diario de vencimiento de planes de CipherVault.
+#
+# Una vez al día llama al webhook de canje de Make (escenario «CipherVault - Canje de codigo»)
+# con action=avisos. Make busca los planes Premium mensual/anual y Equipo que vencen en los
+# próximos 5 días y le manda a cada comprador un correo con el link para renovar (una sola
+# vez por cada fecha de vencimiento). Se hace así porque el plan gratis de Make solo permite
+# 2 escenarios activos y ambos ya están en uso.
+#
+# Secretos necesarios (Settings → Secrets and variables → Actions):
+#   CIPHERVAULT_ACTIVATION_URL   (ya existe: el mismo webhook que usa la app para canjear)
+#   CIPHERVAULT_AVISOS_TOKEN     (clave que Make exige para ejecutar los avisos)
+# También se puede lanzar a mano: Actions → Avisos de vencimiento → Run workflow.
+name: Avisos de vencimiento
+
+on:
+  schedule:
+    - cron: "13 14 * * *"   # 9:13 a. m. en Colombia (UTC-5)
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  avisos:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pedir a Make que envíe los avisos
+        env:
+          URL: ${{ secrets.CIPHERVAULT_ACTIVATION_URL }}
+          TOKEN: ${{ secrets.CIPHERVAULT_AVISOS_TOKEN }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$TOKEN" ]; then
+            echo "::warning::Faltan los secretos CIPHERVAULT_ACTIVATION_URL o CIPHERVAULT_AVISOS_TOKEN; no se envían avisos."
+            exit 0
+          fi
+          body=$(jq -nc --arg t "$TOKEN" '{v:1, action:"avisos", code_hash:"avisos-cron", machine:"", nonce:$t}')
+          status=$(curl -sS -o respuesta.txt -w '%{http_code}' -X POST "$URL" \
+                     -H 'Content-Type: application/json' --data "$body")
+          echo "Make respondió $status: $(cat respuesta.txt)"
+          [ "$status" -lt 400 ]
