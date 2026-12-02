@@ -14,7 +14,11 @@
 
 ## Descargar
 
-Descarga CipherVault para Windows o Mac desde el **[sitio web](https://claude.ai/artifact/CE3mjxkr9kbVoju1Jr2SFo#gratis)**.
+| Sistema | Descarga |
+| --- | --- |
+| Windows 10 u 11 (instalador) | [`CipherVault-Setup.exe`](https://github.com/Camperillo30/CipherVault/releases/latest/download/CipherVault-Setup.exe) |
+| Mac con Apple Silicon (M1 o posterior, macOS 11 o superior) | [`CipherVault-macOS-AppleSilicon.zip`](https://github.com/Camperillo30/CipherVault/releases/latest/download/CipherVault-macOS-AppleSilicon.zip) |
+| Mac con Intel (macOS 11 o superior) | [`CipherVault-macOS-Intel.zip`](https://github.com/Camperillo30/CipherVault/releases/latest/download/CipherVault-macOS-Intel.zip) |
 
 ¿Dudas? Escribe por [WhatsApp](https://wa.me/573054139394) o a `ciphervaultpass@gmail.com`.
 
@@ -120,7 +124,7 @@ No distribuyas: `.env`, `developer.license`, `dev_credentials.json`, `desktop_ru
 
 ### Publicar una versión
 
-Los botones de descarga del sitio web apuntan siempre a la última versión publicada en Releases (las *pre-release* no cuentan como «última»), con nombres de archivo fijos.
+Los enlaces de *Descargar* apuntan siempre a la última versión publicada en Releases (las *pre-release* no cuentan como «última»), con nombres de archivo fijos.
 
 1. Sube `APP_VERSION` en `Gestor_contrasenas_secure.py` (por ejemplo a `3.4.0`), escribe las novedades en `packaging/notas_version.md` y haz *Commit and Push* en PyCharm.
 2. Crea la etiqueta en PyCharm (*Git > New Tag*): `v3.4.0` para una versión definitiva, o `v3.4.0-beta` (con guion) para una pre-release.
@@ -159,7 +163,6 @@ Ya no hay período de prueba: se empieza en el plan gratis (50 contraseñas, sin
 Al vencer nunca se borra ni se bloquea nada: la bóveda vive en el equipo del cliente, cifrada con su contraseña maestra, y la licencia solo decide qué funciones están activas.
 
 - **Aviso previo:** 7 días antes del vencimiento la app avisa al entrar y muestra «Renovar plan» en el menú y en el panel. Si se renueva antes de que venza, el tiempo nuevo se suma al que queda.
-- **Correo de aviso:** 5 días antes del vencimiento (Premium mensual/anual y Equipo) Make le envía al comprador un correo con el link de Wompi para renovar, una sola vez por fecha. Lo dispara a diario el flujo `.github/workflows/avisos.yml`, que necesita el secreto `CIPHERVAULT_AVISOS_TOKEN` (ver `GUIA_ACTIVACION_MAKE.md`).
 - **Período de gracia:** durante los 5 días siguientes al vencimiento el plan sigue completo, con un aviso para renovar (para quien solo olvidó pagar).
 - **Después:** la cuenta pasa al plan gratis. Si tiene más de 50 contraseñas, puede verlas, copiarlas, editarlas y **exportarlas** todas, pero no agregar nuevas hasta renovar o bajar de 50. Los códigos 2FA ya guardados se siguen mostrando (si no, el cliente quedaría por fuera de sus cuentas). La sincronización y los respaldos automáticos se detienen, y la verificación en dos pasos al entrar se sigue pidiendo hasta que el usuario la desactive.
 - **Plan Equipo:** la bóveda compartida queda en **solo lectura** para todos: se puede ver y copiar, pero no agregar, editar, borrar ni administrar miembros hasta renovar.
