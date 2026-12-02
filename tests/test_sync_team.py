@@ -181,6 +181,15 @@ def test_boveda_de_equipo_en_la_app(ui, monkeypatch, tmp_path):
     assert any(str(i).startswith("t:") for i in ids)
     assert app._credentials_for(ids[0])[1] == "123"
 
+    # el plan Equipo vence: la bóveda queda en solo lectura (se ve y se copia, no se edita)
+    app.user_version = "free"
+    app._tab_team(); app.root.update()
+    assert app.team_tree.get_children()
+    assert any(str(i).startswith("t:") for i in (e["id"] for e in app._autotype_entries()))
+    app.calls.clear()
+    assert app._team_save(app._team) is False
+    assert any(t == "Equipo" for _, t, _ in app.calls)
+
 
 def test_registro_de_actividad_e_informe(tmp_path):
     a_priv, a_pub = cvs.new_member_keypair()
@@ -199,4 +208,3 @@ def test_registro_de_actividad_e_informe(tmp_path):
     assert "Correo" not in team.path.read_text(encoding="utf-8")          # el registro va cifrado
     rep = cvs.security_report(ana.entries, lambda p: "DÉBIL" if len(p) < 8 else "FUERTE")
     assert rep["weak"] == ["Banco", "Correo"] and rep["reused"] == ["Banco", "Correo"] and rep["score"] == 0
-

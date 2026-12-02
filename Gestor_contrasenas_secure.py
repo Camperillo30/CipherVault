@@ -288,7 +288,6 @@ _PREMIUM_FEATURES = [
     "Contraseñas ilimitadas",
     "Análisis de seguridad y filtraciones",
     "Categorías para organizar tus claves",
-    "Exportar e importar (.cvault y CSV)",
     "Copia de seguridad automática",
     "Códigos 2FA (TOTP)",
     "Verificación en dos pasos al entrar",
@@ -999,7 +998,7 @@ class LicenseActivationManager:
             user = get_user_by_id(conn, user_id)
         if not user or not user.get("activation_hash"):
             return None
-        if compute_effective_version(user)[2] == "ok":
+        if compute_effective_version(user)[2] in ("ok", "grace"):
             return None
         wanted = str(user["activation_hash"])
         info = LicenseActivationManager._verify(wanted)
@@ -1060,7 +1059,7 @@ class LicenseActivationManager:
             # Si ya tiene una licencia vigente al momento del pago, el nuevo período se suma.
             start = created
             current = _parse_datetime(user.get("license_expiry") or "")
-            if current and current > created and compute_effective_version(user)[2] == "ok":
+            if current and current > created and compute_effective_version(user)[2] in ("ok", "grace"):
                 start = current
             expiry = start + timedelta(days=LicenseActivationManager.DAYS_PER_MONTH * meses)
             if expiry <= datetime.now():
@@ -1100,13 +1099,22 @@ class PwnedPasswords:
         return 0
 
 
+# Días de gracia después del vencimiento: el plan sigue activo con un aviso, para quien
+# simplemente olvidó renovar. Pasados estos días la cuenta vuelve al plan gratis.
+GRACE_DAYS = 5
+# Con cuántos días de anticipación se avisa que el plan está por vencer.
+RENEW_NOTICE_DAYS = 7
+
+
 def compute_effective_version(user: dict) -> tuple[str, str | None, str]:
     """
     Plan que realmente corresponde a una cuenta AHORA. Devuelve (plan, vencimiento, estado).
     La base de datos es editable por el usuario, así que no se fía de ella:
       · developer: solo en una máquina de desarrollo autorizada (nunca en el .exe)
       · basic/premium/developer(código firmado): requiere sello válido (lo pone el canje de un código) y vencimiento futuro
-    Estado: "ok" | "expired" | "tampered" (plan sin sello válido, es decir, editado a mano).
+    Estado: "ok" | "grace" (venció hace menos de GRACE_DAYS días: el plan sigue activo) |
+    "expired" | "tampered" (plan sin sello válido, es decir, editado a mano).
+    Al vencer nunca se borra ni se bloquea nada: solo cambian las funciones disponibles.
     """
     plan = str(user.get("version") or "free").strip().lower()
     expiry_str = user.get("license_expiry") or None
@@ -1121,12 +1129,34 @@ def compute_effective_version(user: dict) -> tuple[str, str | None, str]:
         if not seal or not hmac.compare_digest(str(seal).encode("utf-8"), expected.encode("utf-8")):
             return "free", expiry_str, "tampered"
         expiry = _parse_datetime(expiry_str or "")
-        if expiry is None or expiry <= datetime.now():
+        if expiry is None:
+            return "free", expiry_str, "expired"
+        now = datetime.now()
+        if expiry <= now:
+            if now < expiry + timedelta(days=GRACE_DAYS):
+                return plan, expiry_str, "grace"
             return "free", expiry_str, "expired"
         return plan, expiry_str, "ok"
 
     # Cualquier otro valor (incluida la antigua prueba de 30 días) es el plan gratis.
     return "free", None, "ok"
+
+
+def grace_days_left(expiry_str: str | None) -> int:
+    """Días que le quedan al período de gracia de un plan vencido (mínimo 1 mientras dure)."""
+    expiry = _parse_datetime(expiry_str or "")
+    if expiry is None:
+        return 0
+    left = (expiry + timedelta(days=GRACE_DAYS)) - datetime.now()
+    return max(0, left.days + (1 if left.seconds else 0))
+
+
+def days_until_expiry(expiry_str: str | None) -> int | None:
+    """Días completos que faltan para el vencimiento (None si no hay fecha). Negativo si ya venció."""
+    expiry = _parse_datetime(expiry_str or "")
+    if expiry is None:
+        return None
+    return (expiry - datetime.now()).days
 
 
 # ══════════════════════════════════════════════
@@ -1203,6 +1233,8 @@ class DeveloperLicenseManager:
 # ══════════════════════════════════════════════
 # El plan gratis guarda hasta 50 contraseñas (antes 3): suficiente para probar de verdad.
 # El plan gratis no incluye análisis de seguridad, categorías ni códigos 2FA (son de Premium).
+# Exportar sí está en todos los planes: las contraseñas son del usuario, y quien deja de pagar
+# (con más de 50 guardadas, por ejemplo) siempre debe poder llevárselas.
 FREE_MAX_PASSWORDS = 50
 
 VERSIONS = {
@@ -1210,7 +1242,7 @@ VERSIONS = {
     "free": {
         "name": "Gratis", "max_passwords": FREE_MAX_PASSWORDS,
         "security_analysis": False, "password_length_max": 16,
-        "categories": False, "export": False, "backup": False, "totp": False,
+        "categories": False, "export": True, "backup": False, "totp": False,
         "sync": False, "team": False, "login_2fa": False,
         "notes_max_length": 100, "price": 0, "color": "#b2bec3",
     },
@@ -2498,6 +2530,8 @@ class CipherVaultApp:
             "version":     version,
             "is_developer": is_dev,
             "license_expiry": expiry_str,
+            "license_status": status,
+            "stored_plan": str(user.get("version") or "free").strip().lower(),
         }
         self._touch_activity()
         self._setup_styles()
@@ -2511,10 +2545,10 @@ class CipherVaultApp:
                 "Licencia no válida",
                 "No se pudo validar la licencia guardada en este equipo y se aplicó el plan gratuito. "
                 "Si pagaste, vuelve a introducir tu código en «Activar licencia».")
-        elif status == "expired" and (user.get("version") in REDEEMABLE_PLANS):
-            messagebox.showinfo("Licencia vencida",
-                                "Tu plan venció y la cuenta volvió al plan gratuito. Tus contraseñas siguen "
-                                "guardadas; renueva tu plan para recuperar todas las funciones.")
+        else:
+            notice = self._license_notice()
+            if notice:
+                messagebox.showinfo(notice[0], notice[1])
         if migrated:
             messagebox.showinfo("Seguridad actualizada",
                                 "Tus datos locales fueron migrados al formato cifrado más reciente.")
@@ -2523,6 +2557,47 @@ class CipherVaultApp:
                 "Entradas ilegibles",
                 f"{unreadable} contraseña(s) no se pueden descifrar con esta contraseña maestra "
                 "(probablemente se guardaron con otra). No se modificaron ni se borraron.")
+
+    def _license_notice(self) -> tuple[str, str] | None:
+        """(título, texto) del aviso sobre la vigencia del plan, o None si no hay nada que avisar:
+        plan por vencer (RENEW_NOTICE_DAYS días antes), en período de gracia o ya vencido."""
+        u = self.current_user or {}
+        status, expiry_str = u.get("license_status"), u.get("license_expiry")
+        if self.user_version == "developer" or not expiry_str:
+            return None
+        expiry = _parse_datetime(expiry_str)
+        if expiry is None:
+            return None
+        fecha = f"{expiry:%d/%m/%Y}"
+        if status == "grace":
+            left = grace_days_left(expiry_str)
+            dias = "1 día" if left == 1 else f"{left} días"
+            return ("Tu plan venció",
+                    f"Tu plan {get_features(self.user_version)['name']} venció el {fecha}. Te dejamos "
+                    f"{dias} más con todas las funciones para que alcances a renovar. Después la cuenta "
+                    "pasa al plan gratis, pero tus contraseñas siguen guardadas.")
+        if status == "expired" and u.get("stored_plan") in REDEEMABLE_PLANS:
+            extra = ""
+            limit = get_features("free")["max_passwords"]
+            try:
+                total = self._count_passwords()
+            except Exception:
+                total = 0
+            if limit != -1 and total > limit:
+                extra = (f"\n\nTienes {total} contraseñas y el plan gratis guarda {limit}: puedes verlas, "
+                         "copiarlas, editarlas y exportarlas todas, pero no agregar nuevas hasta renovar "
+                         f"o bajar de {limit}.")
+            return ("Plan vencido",
+                    f"Tu plan venció el {fecha} y la cuenta volvió al plan gratis. Tus contraseñas siguen "
+                    "guardadas y no se borró nada; renueva para recuperar todas las funciones." + extra)
+        if status == "ok":
+            days = days_until_expiry(expiry_str)
+            if days is not None and days < RENEW_NOTICE_DAYS:
+                cuando = "hoy" if days <= 0 else ("mañana" if days == 1 else f"en {days} días")
+                return ("Tu plan vence pronto",
+                        f"Tu plan {get_features(self.user_version)['name']} vence {cuando} ({fecha}). "
+                        "Renueva desde «Renovar plan» con el mismo email y el tiempo nuevo se suma al que te queda.")
+        return None
 
     def _try_license_repair(self, user_id: int):
         """Re-verifica en segundo plano una licencia cuyo sello local no cuadra
@@ -2735,10 +2810,12 @@ class CipherVaultApp:
             return
         with db() as conn:
             user = get_user_by_id(conn, self.current_user["id"])
-        version, expiry_str, _status = compute_effective_version(user)
+        version, expiry_str, status = compute_effective_version(user)
         self.user_version = version
         self.current_user["version"] = version
         self.current_user["license_expiry"] = expiry_str
+        self.current_user["license_status"] = status
+        self.current_user["stored_plan"] = str(user.get("version") or "free").strip().lower()
         self._show_main()
 
     # ─────────────────────────────────────────
@@ -2791,10 +2868,13 @@ class CipherVaultApp:
         nav.append(("❔  Tutorial guiado", self._start_tutorial, "tutorial_nav_button"))
         if self.user_version == "developer":
             nav.append(("⚡  Dev Tools", self._tab_dev_tools, None))
-        if get_features(self.user_version).get("team"):
+        if get_features(self.user_version).get("team") or self._team_path():
             nav.insert(3, ("👥  Bóveda de equipo", self._tab_team, None))
         if self.user_version not in ["premium", "equipo", "developer"]:
             nav.append(("💳  Comprar plan", self._show_plans_screen, None))
+        elif self._license_notice():
+            # Plan por vencer o en período de gracia: deja a mano el botón para renovar.
+            nav.append(("💳  Renovar plan", self._show_plans_screen, None))
         if self.user_version != "developer":
             nav.append(("🔑  Activar licencia", self._activate_license_dialog, None))
         nav.append(("📜  Mi licencia", self._show_license_info, None))
@@ -2887,7 +2967,11 @@ class CipherVaultApp:
                 w.bind("<Button-1>", lambda _, c=cmd: c())
 
         # banner de plan
-        if self.user_version == "free":
+        notice = self._license_notice()
+        if notice:
+            self._plan_banner(f, C["warning"], f"⏰ {notice[0]}", notice[1],
+                              self._show_plans_screen, "💳 Renovar plan")
+        elif self.user_version == "free":
             self._plan_banner(f, C["card"],
                 "🆓 Versión gratuita",
                 f"Usando {total}/{lim} contraseñas. Con Premium tienes contraseñas ilimitadas, "
@@ -2902,7 +2986,7 @@ class CipherVaultApp:
                     color="#000000" if color == C["warning"] else C["text"]).pack(anchor="w")
         self._label(b, subtitle,
                     color="#000000" if color == C["warning"] else C["muted"],
-                    font_size=10).pack(anchor="w", pady=(2, 8))
+                    font_size=10, wraplength=self._s(820), justify="left").pack(anchor="w", pady=(2, 8))
         ttk.Button(b, text=btn_text, command=cmd, style="Wompi.TButton").pack(anchor="w")
 
     # ─────────────────────────────────────────
@@ -3154,9 +3238,11 @@ class CipherVaultApp:
         if mp != -1:
             cnt = self._count_passwords()
             if cnt >= mp:
+                extra = ("\n\nLas que ya tienes siguen disponibles: puedes verlas, editarlas, "
+                         "copiarlas y exportarlas." if cnt > mp else "")
                 messagebox.showwarning("Límite alcanzado",
-                    f"Has llegado al límite de {mp} contraseñas en tu plan {self.user_version.upper()}.\n"
-                    "Compra un plan superior para agregar más.")
+                    f"Tienes {cnt} contraseñas y el plan {get_features(self.user_version)['name']} permite "
+                    f"guardar hasta {mp}.\nCompra o renueva un plan para agregar más." + extra)
                 return
 
         self._clear_content()
@@ -3454,44 +3540,42 @@ class CipherVaultApp:
             self._label(body, "🔢 Código 2FA:", bold=True, color=C["muted"]).grid(row=7, column=0, sticky="w", pady=5)
             totp_frame = tk.Frame(body, bg=C["card"])
             totp_frame.grid(row=7, column=1, sticky="w", padx=12, pady=5)
-            if get_features(self.user_version).get("totp"):
-                code_lbl = self._label(totp_frame, "------", font_size=14, bold=True, color=C["success"])
-                code_lbl.pack(side="left")
-                secs_lbl = self._label(totp_frame, "", color=C["muted"], font_size=9)
-                secs_lbl.pack(side="left", padx=6)
+            # En todos los planes: ver o copiar un código 2FA ya guardado nunca se bloquea.
+            code_lbl = self._label(totp_frame, "------", font_size=14, bold=True, color=C["success"])
+            code_lbl.pack(side="left")
+            secs_lbl = self._label(totp_frame, "", color=C["muted"], font_size=9)
+            secs_lbl.pack(side="left", padx=6)
 
-                job = {"id": None}
+            job = {"id": None}
 
-                def tick():
-                    if not code_lbl.winfo_exists():
-                        return
+            def tick():
+                if not code_lbl.winfo_exists():
+                    return
+                try:
+                    code, left = cvx.totp_code(d["totp"])
+                    code_lbl.config(text=f"{code[:3]} {code[3:]}")
+                    secs_lbl.config(text=f"{left}s")
+                except ValueError:
+                    code_lbl.config(text="clave no válida")
+                    return
+                job["id"] = win.after(1000, tick)
+
+            def stop_tick(event):
+                if event.widget is win and job["id"]:
                     try:
-                        code, left = cvx.totp_code(d["totp"])
-                        code_lbl.config(text=f"{code[:3]} {code[3:]}")
-                        secs_lbl.config(text=f"{left}s")
-                    except ValueError:
-                        code_lbl.config(text="clave no válida")
-                        return
-                    job["id"] = win.after(1000, tick)
+                        win.after_cancel(job["id"])
+                    except tk.TclError:
+                        pass
+            win.bind("<Destroy>", stop_tick, add="+")
 
-                def stop_tick(event):
-                    if event.widget is win and job["id"]:
-                        try:
-                            win.after_cancel(job["id"])
-                        except tk.TclError:
-                            pass
-                win.bind("<Destroy>", stop_tick, add="+")
-
-                def copy_code():
-                    try:
-                        self._copy_secret(cvx.totp_code(d["totp"])[0])
-                    except ValueError:
-                        return
-                    messagebox.showinfo("✅", "Código copiado. El portapapeles se limpiará en 30 segundos.")
-                tick()
-                self._btn(totp_frame, "📋", copy_code).pack(side="left", padx=2)
-            else:
-                self._label(totp_frame, "Disponible con Premium", color=C["muted"]).pack(side="left")
+            def copy_code():
+                try:
+                    self._copy_secret(cvx.totp_code(d["totp"])[0])
+                except ValueError:
+                    return
+                messagebox.showinfo("✅", "Código copiado. El portapapeles se limpiará en 30 segundos.")
+            tick()
+            self._btn(totp_frame, "📋", copy_code).pack(side="left", padx=2)
 
         if d["notes"]:
             self._label(body, "📝 Notas:", bold=True, color=C["muted"]).grid(row=8, column=0, sticky="nw", pady=5)
@@ -3568,7 +3652,7 @@ class CipherVaultApp:
         urlv, totpv = tk.StringVar(value=d["url"] or ""), tk.StringVar(value=d["totp"] or "")
         self._label(body, "Página web:", bold=True, color=C["muted"]).grid(row=5, column=0, sticky="w", pady=6)
         ttk.Entry(body, textvariable=urlv, width=32).grid(row=5, column=1, padx=10, pady=6)
-        if get_features(self.user_version).get("totp"):
+        if get_features(self.user_version).get("totp") or d["totp"]:
             self._label(body, "Clave 2FA:", bold=True, color=C["muted"]).grid(row=6, column=0, sticky="w", pady=6)
             ttk.Entry(body, textvariable=totpv, width=32, show="•").grid(row=6, column=1, padx=10, pady=6)
 
@@ -3580,13 +3664,17 @@ class CipherVaultApp:
             if not ns or not nu or not np_:
                 messagebox.showerror("Error", "Completa todos los campos obligatorios.")
                 return
+            if ntotp and not feats.get("totp") and not d["totp"]:
+                ntotp = ""   # agregar claves 2FA nuevas es de Premium
             if ntotp:
                 try:
                     cvx.parse_totp(ntotp)
                 except ValueError as exc:
                     messagebox.showerror("Clave 2FA no válida", str(exc))
                     return
-            if len(notes) > feats["notes_max_length"]:
+            # Si la nota ya era más larga (guardada con un plan anterior), se permite mantenerla
+            # o acortarla; solo se bloquea hacerla crecer por encima del límite del plan.
+            if len(notes) > max(feats["notes_max_length"], len(d["notes"] or "")):
                 messagebox.showerror("Notas demasiado largas",
                                      f"Tu plan permite hasta {feats['notes_max_length']} caracteres en las notas.")
                 return
@@ -3794,7 +3882,8 @@ class CipherVaultApp:
         self._label(header, "Todas las opciones incluyen Premium completo · Pago seguro con Wompi "
                             "(PSE, Nequi o tarjeta) · El plan se vincula al email usado en el pago",
                     color=C["muted"], font_size=10).pack(pady=(4, 0))
-        self._label(header, f"El plan gratis sigue disponible con hasta {FREE_MAX_PASSWORDS} contraseñas.",
+        self._label(header, f"El plan gratis sigue disponible con hasta {FREE_MAX_PASSWORDS} contraseñas, "
+                            "y en todos los planes puedes exportar tu bóveda.",
                     color=C["muted"], font_size=9).pack(pady=(2, 0))
 
         # ── Tarjetas de planes ──────────────────────────────
@@ -4005,8 +4094,20 @@ class CipherVaultApp:
             if expiry:
                 try:
                     ed = datetime.strptime(expiry, "%Y-%m-%d %H:%M:%S")
-                    status = f"Activa hasta {ed.strftime('%d/%m/%Y')}"
-                    color  = C["success"]
+                    lic_status = self.current_user.get("license_status")
+                    if lic_status == "grace":
+                        status = (f"Venció el {ed.strftime('%d/%m/%Y')} · período de gracia "
+                                  f"({grace_days_left(expiry)} día(s))")
+                        color  = C["warning"]
+                    elif lic_status in ("expired", "tampered"):
+                        status = f"Venció el {ed.strftime('%d/%m/%Y')} · plan gratis"
+                        color  = C["danger"]
+                    elif ed.year >= datetime.now().year + 50:
+                        status = "De por vida"
+                        color  = C["success"]
+                    else:
+                        status = f"Activa hasta {ed.strftime('%d/%m/%Y')}"
+                        color  = C["warning"] if (ed - datetime.now()).days < RENEW_NOTICE_DAYS else C["success"]
                 except Exception:
                     status = expiry
                     color  = C["muted"]
@@ -4359,7 +4460,7 @@ class CipherVaultApp:
         """Exportar: respaldo cifrado .cvault (recomendado) o CSV sin cifrar para llevar
         las contraseñas a otro gestor o navegador."""
         if not get_features(self.user_version).get("export"):
-            messagebox.showwarning("Plan requerido", "La exportación requiere el plan Premium.")
+            messagebox.showwarning("Exportar", "La exportación no está disponible en este plan.")
             return
         fmt = self._choose("Exportar bóveda", "¿En qué formato quieres exportar tus contraseñas?", [
             ("cvault", "🔒 Respaldo cifrado .cvault (recomendado)"),
@@ -5145,7 +5246,7 @@ class CipherVaultApp:
                                 (self.current_user["id"],)).fetchall()
         entries = [{"id": pid, "service": dec_text(vault, svc), "username": dec_text(vault, uname),
                     "url": dec_text(vault, url)} for pid, svc, uname, url in rows]
-        if get_features(self.user_version).get("team") and self._team_path():
+        if self._team_path():
             team = self._open_team(quiet=True)
             if team:
                 entries += [{"id": f"t:{e['uid']}", "service": f"{e['service']} (equipo)",
@@ -5582,11 +5683,32 @@ class CipherVaultApp:
         """Pestaña de la bóveda compartida del equipo."""
         self._clear_content()
         f = self.content_frame
-        if not get_features(self.user_version).get("team"):
+        has_plan = bool(get_features(self.user_version).get("team"))
+        if not has_plan and not self._team_path():
             self._label(f, "👥 Bóveda de equipo", font_size=20, bold=True).pack(anchor="w")
             self._plan_banner(f, C["card"], "Disponible en el plan Equipo",
                               "Comparte contraseñas de la empresa con tus empleados, con roles y permisos.",
                               self._choose_team_plan, "👥 Ver plan Equipo")
+            return
+        if not has_plan:
+            # El plan Equipo venció: la bóveda sigue en la carpeta compartida y se puede abrir
+            # en solo lectura (ver y copiar), pero no editar ni administrar miembros.
+            team = self._open_team(quiet=True)
+            self._label(f, f"👥 {team.name if team else 'Bóveda de equipo'}", font_size=20, bold=True).pack(anchor="w")
+            self._plan_banner(f, C["warning"], "🔒 Solo lectura: el plan Equipo no está activo",
+                              "Puedes ver y copiar las contraseñas del equipo, pero para agregar, editar, borrar "
+                              "o administrar miembros hay que renovar el plan Equipo. No se borró nada.",
+                              self._choose_team_plan, "👥 Renovar plan Equipo")
+            if not team:
+                self._label(f, "⚠️ No se pudo abrir el archivo del equipo. Revisa que la carpeta compartida "
+                               "esté disponible.", color=C["warning"], font_size=10).pack(anchor="w", pady=(10, 0))
+                return
+            ctrl = tk.Frame(f, bg=C["bg"])
+            ctrl.pack(fill="x", pady=(12, 8))
+            self._btn(ctrl, "👁️ Ver", self._team_view).pack(side="left", padx=(0, 6))
+            self._btn(ctrl, "🔄 Actualizar", self._tab_team).pack(side="left", padx=3)
+            self._btn(ctrl, "🚪 Salir del equipo", self._team_leave).pack(side="right")
+            self._team_table(f, team)
             return
         priv, pub = self._team_keys()
         path = self._team_path()
@@ -5647,6 +5769,10 @@ class CipherVaultApp:
             self._btn(ctrl, "🛡️ Informe de seguridad", self._team_report).pack(side="left", padx=3)
         self._btn(ctrl, "🚪 Salir del equipo", self._team_leave).pack(side="right")
 
+        self._team_table(f, team)
+
+    def _team_table(self, f, team):
+        """Tabla con las entradas de la bóveda de equipo (doble clic para ver)."""
         tbl = tk.Frame(f, bg=C["card"])
         tbl.pack(fill="both", expand=True)
         cols = ("Servicio", "Usuario", "Categoría", "Actualizado")
@@ -5715,6 +5841,10 @@ class CipherVaultApp:
         self._tab_team()
 
     def _team_save(self, team) -> bool:
+        if not get_features(self.user_version).get("team"):
+            messagebox.showwarning("Equipo", "El plan Equipo no está activo: la bóveda está en solo lectura. "
+                                             "Renueva el plan para hacer cambios.")
+            return False
         try:
             team.save_merged(self._team_keys()[0])
             return True

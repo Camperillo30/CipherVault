@@ -374,3 +374,78 @@ def test_duplicar_contrasena(ui, monkeypatch):
     app._save_password()
     with gcs.db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM passwords").fetchone()[0] == 2
+
+
+def test_plan_vencido_no_bloquea_datos(ui):
+    """Con más de 50 contraseñas y el plan vencido: todo se ve, se edita, se exporta y los
+    códigos 2FA guardados siguen visibles; solo no se pueden agregar nuevas."""
+    app = ui
+    register_and_login(app)
+    vault = app.current_user["vault"]
+    with gcs.db() as conn:
+        for i in range(gcs.FREE_MAX_PASSWORDS + 5):
+            conn.execute("INSERT INTO passwords(user_id,service,username,password_encrypted,strength,"
+                         "category,notes,url,totp) VALUES(?,?,?,?,?,?,?,?,?)",
+                         (app.current_user["id"], gcs.enc_text(vault, f"S{i}"), gcs.enc_text(vault, "u"),
+                          vault.encrypt(b"clave-larga-123").decode("ascii"), "FUERTE", "General",
+                          gcs.enc_text(vault, "n" * 300), gcs.enc_text(vault, ""),
+                          gcs.enc_text(vault, "JBSWY3DPEHPK3PXP" if i == 0 else "")))
+    assert app.user_version == "free"
+    assert gcs.get_features(app.user_version)["export"]
+    app._tab_list(); app.root.update()
+    assert len(app.tree.get_children()) == gcs.FREE_MAX_PASSWORDS + 5
+
+    # agregar está bloqueado, con un mensaje que aclara que no se pierde nada
+    app.calls.clear()
+    app._show_add_form()
+    assert any(t == "Límite alcanzado" and "siguen disponibles" in m for _, t, m in app.calls)
+
+    # el código 2FA guardado se ve en el plan gratis
+    app.selected_password_id = 1
+    app.answers[:] = [PW, PW]          # la app pide la maestra para ver y para editar
+    app._show_pwd_details(); app.root.update()
+    shown = _all_texts(app.root)
+    assert "Disponible con Premium" not in shown and "Código 2FA" in shown
+
+    # editar una entrada con notas de 300 caracteres (límite gratis: 100) sí se puede guardar
+    app.calls.clear()
+    app._edit_password(); app.root.update()
+    _button(app.root, "💾 Guardar cambios").invoke(); app.root.update()
+    assert not any(t == "Notas demasiado largas" for _, t, _ in app.calls)
+    assert app._get_pwd_data()["notes"] == "n" * 300
+    assert app._get_pwd_data()["totp"] == "JBSWY3DPEHPK3PXP"
+
+
+def _walk(w):
+    yield w
+    for c in w.winfo_children():
+        yield from _walk(c)
+
+
+def _all_texts(root) -> str:
+    out = []
+    for w in _walk(root):
+        try:
+            out.append(str(w.cget("text")))
+        except tk.TclError:
+            pass
+    return " | ".join(out)
+
+
+def _button(root, text):
+    return next(w for w in _walk(root) if isinstance(w, gcs.ttk.Button) and w.cget("text") == text)
+
+
+def test_pantallas_con_plan_en_gracia_y_por_vencer(ui):
+    from datetime import datetime, timedelta
+    app = ui
+    register_and_login(app)
+    for days, banner in ((-1, "Tu plan venció"), (3, "Tu plan vence pronto")):
+        with gcs.db() as conn:
+            gcs.set_user_license(conn, "ana", "premium", datetime.now() + timedelta(days=days),
+                                 f"REF{days}", "Wompi", "test", "1 mes")
+        app._refresh_license_state(); app.root.update()
+        assert app.user_version == "premium"
+        shown = _all_texts(app.root)
+        assert banner in shown and "Renovar plan" in shown
+        app._show_license_info(); app.root.update()

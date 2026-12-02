@@ -143,7 +143,7 @@ def test_extender_vencimiento_o_borrar_sello(app):
 
 
 def test_licencia_vencida(app):
-    user = _license(app, make_user(app), days=-1)
+    user = _license(app, make_user(app), days=-(gcs.GRACE_DAYS + 1))
     assert gcs.compute_effective_version(user)[::2] == ("free", "expired")
 
 
@@ -613,3 +613,56 @@ def test_links_viejos_de_equipo_no_se_usan(monkeypatch):
     finally:
         monkeypatch.delenv("CIPHERVAULT_WOMPI_LINK_MAP")
         importlib.reload(gcs)
+
+
+# ───────────── qué pasa cuando el plan vence ─────────────
+def test_periodo_de_gracia(app):
+    user = _license(app, make_user(app), days=-2)
+    plan, _, status = gcs.compute_effective_version(user)
+    assert (plan, status) == ("premium", "grace")
+    assert 1 <= gcs.grace_days_left(user["license_expiry"]) <= gcs.GRACE_DAYS
+
+
+def test_vencido_despues_de_la_gracia(app):
+    user = _license(app, make_user(app), days=-(gcs.GRACE_DAYS + 1))
+    assert gcs.compute_effective_version(user)[::2] == ("free", "expired")
+
+
+def test_gracia_no_salva_una_licencia_manipulada(app):
+    user = _license(app, make_user(app), days=-1)
+    forged = dict(user, license_expiry=(datetime.now() - timedelta(hours=1)).strftime(gcs.SQL_DATETIME))
+    assert gcs.compute_effective_version(forged)[2] == "tampered"
+
+
+def test_exportar_en_todos_los_planes(app):
+    for plan in gcs.VERSIONS:
+        assert gcs.get_features(plan)["export"], plan
+
+
+def _app_con_estado(app, user):
+    plan, expiry, status = gcs.compute_effective_version(user)
+    app.user_version = plan
+    app.current_user = {"id": user["id"], "license_expiry": expiry, "license_status": status,
+                        "stored_plan": user["version"]}
+    return app
+
+
+def test_aviso_plan_por_vencer(app):
+    app = _app_con_estado(app, _license(app, make_user(app), days=3))
+    title, _ = app._license_notice()
+    assert title == "Tu plan vence pronto"
+
+
+def test_sin_aviso_con_plan_lejos_de_vencer(app):
+    app = _app_con_estado(app, _license(app, make_user(app), days=20))
+    assert app._license_notice() is None
+
+
+def test_aviso_en_gracia_y_vencido(app):
+    app = _app_con_estado(app, _license(app, make_user(app), days=-1))
+    assert app._license_notice()[0] == "Tu plan venció"
+    with gcs.db() as conn:
+        user = gcs.get_user_by_id(conn, app.current_user["id"])
+    app = _app_con_estado(app, _license(app, user, days=-(gcs.GRACE_DAYS + 2)))
+    assert app.user_version == "free"
+    assert app._license_notice()[0] == "Plan vencido"
