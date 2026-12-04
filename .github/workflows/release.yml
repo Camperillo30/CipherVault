@@ -10,9 +10,13 @@
 # una versión definitiva; "v3.2.0-beta" (con guion), una pre-release.
 # También se puede lanzar a mano: Actions → Release → Run workflow (con la etiqueta de un release).
 #
+# Antes de compilar se ejecutan TODAS las pruebas (pruebas.yml); si alguna falla no se publica nada.
+#
 # Secretos necesarios (Settings → Secrets and variables → Actions → New repository secret):
 #   CIPHERVAULT_ACTIVATION_URL      (el mismo valor del .env)
-#   CIPHERVAULT_ACTIVATION_SECRET   (el mismo valor del .env)
+#   CIPHERVAULT_LICENSE_PUBKEY      clave PÚBLICA de licencias (servidor_licencias/LEEME.md). Con ella
+#                                   el secreto de activación ya NO se mete en el .exe ni en la app de Mac.
+#   CIPHERVAULT_ACTIVATION_SECRET   solo mientras no uses licencias firmadas (sistema anterior)
 name: Release
 
 on:
@@ -33,15 +37,19 @@ env:
   TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
 
 jobs:
+  pruebas:
+    uses: ./.github/workflows/pruebas.yml
+
   # Con una etiqueta subida desde PyCharm: comprueba la versión y crea el release (los demás jobs
   # le suben los archivos). Si el release ya existía (se publicó desde la web), no hace nada: esa
   # publicación ya lanzó este mismo flujo.
   preparar:
+    needs: pruebas
     runs-on: ubuntu-latest
     outputs:
       seguir: ${{ steps.p.outputs.seguir }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
           ref: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
       - id: p
@@ -89,7 +97,7 @@ jobs:
     if: needs.preparar.outputs.seguir == 'true'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
           ref: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
       - name: Revisar secretos
@@ -97,11 +105,12 @@ jobs:
         env:
           URL: ${{ secrets.CIPHERVAULT_ACTIVATION_URL }}
           SECRET: ${{ secrets.CIPHERVAULT_ACTIVATION_SECRET }}
+          PUBKEY: ${{ secrets.CIPHERVAULT_LICENSE_PUBKEY }}
         run: |
-          if (-not $env:URL -or -not $env:SECRET) {
-            throw "Faltan los secretos CIPHERVAULT_ACTIVATION_URL / CIPHERVAULT_ACTIVATION_SECRET."
+          if (-not $env:URL -or (-not $env:SECRET -and -not $env:PUBKEY)) {
+            throw "Faltan los secretos: CIPHERVAULT_ACTIVATION_URL y CIPHERVAULT_LICENSE_PUBKEY (o el secreto anterior)."
           }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
           python-version: "3.12"
       - name: Instalar Inno Setup
@@ -111,6 +120,7 @@ jobs:
         env:
           CIPHERVAULT_ACTIVATION_URL: ${{ secrets.CIPHERVAULT_ACTIVATION_URL }}
           CIPHERVAULT_ACTIVATION_SECRET: ${{ secrets.CIPHERVAULT_ACTIVATION_SECRET }}
+          CIPHERVAULT_LICENSE_PUBKEY: ${{ secrets.CIPHERVAULT_LICENSE_PUBKEY }}
         run: .\build.ps1
       - name: Subir al release
         shell: pwsh
@@ -136,10 +146,10 @@ jobs:
             nombre: Intel
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
           ref: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
           python-version: "3.12"
       - name: Instalar dependencias
@@ -150,19 +160,29 @@ jobs:
         env:
           CIPHERVAULT_ACTIVATION_URL: ${{ secrets.CIPHERVAULT_ACTIVATION_URL }}
           CIPHERVAULT_ACTIVATION_SECRET: ${{ secrets.CIPHERVAULT_ACTIVATION_SECRET }}
+          CIPHERVAULT_LICENSE_PUBKEY: ${{ secrets.CIPHERVAULT_LICENSE_PUBKEY }}
         run: |
-          if [ -z "$CIPHERVAULT_ACTIVATION_URL" ] || [ -z "$CIPHERVAULT_ACTIVATION_SECRET" ]; then
-            echo "::error::Faltan los secretos CIPHERVAULT_ACTIVATION_URL / CIPHERVAULT_ACTIVATION_SECRET."
+          if [ -z "$CIPHERVAULT_ACTIVATION_URL" ] || { [ -z "$CIPHERVAULT_ACTIVATION_SECRET" ] && [ -z "$CIPHERVAULT_LICENSE_PUBKEY" ]; }; then
+            echo "::error::Faltan los secretos CIPHERVAULT_ACTIVATION_URL y CIPHERVAULT_LICENSE_PUBKEY (o el secreto anterior)."
             exit 1
           fi
           python - <<'PY'
           import json, os
-          keys = ["CIPHERVAULT_ACTIVATION_URL", "CIPHERVAULT_ACTIVATION_SECRET"]
+          config = {"CIPHERVAULT_ACTIVATION_URL": os.environ.get("CIPHERVAULT_ACTIVATION_URL", "")}
+          if os.environ.get("CIPHERVAULT_LICENSE_PUBKEY"):
+              # Licencias firmadas: solo la clave PÚBLICA; el secreto no viaja en la app.
+              config["CIPHERVAULT_LICENSE_PUBKEY"] = os.environ["CIPHERVAULT_LICENSE_PUBKEY"]
+          else:
+              config["CIPHERVAULT_ACTIVATION_SECRET"] = os.environ.get("CIPHERVAULT_ACTIVATION_SECRET", "")
           with open("desktop_runtime_config.json", "w", encoding="utf-8") as f:
-              json.dump({k: os.environ.get(k, "") for k in keys}, f, indent=2)
+              json.dump(config, f, indent=2)
           PY
       - name: Compilar CipherVault.app
         run: python -m PyInstaller --clean --noconfirm CipherVault-mac.spec
+      - name: Firma ad-hoc (gratis; la notarización de Apple requiere cuenta paga y no se usa)
+        run: |
+          codesign --force --deep --sign - dist/CipherVault.app
+          codesign --verify --deep --strict dist/CipherVault.app && echo "Firma ad-hoc correcta"
       - name: Empaquetar y subir
         env:
           GH_TOKEN: ${{ github.token }}
