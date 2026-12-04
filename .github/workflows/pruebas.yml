@@ -1,0 +1,193 @@
+# Compila CipherVault y sube los archivos a un release de GitHub.
+#
+# Se ejecuta al subir una etiqueta desde PyCharm (Git > New Tag "v3.2.0" y Push con "Push tags"),
+# al PUBLICAR un release desde la web de GitHub (también si es pre-release) o a mano, y sube:
+#   - CipherVault-Setup.exe        instalador de Windows (build.ps1 + Inno Setup)
+#   - CipherVault-macOS-AppleSilicon.zip   la app de macOS para Mac con Apple Silicon (M1 o posterior)
+#   - CipherVault-macOS-Intel.zip          la app de macOS para Mac con Intel
+#   (PyInstaller no compila para otra arquitectura, por eso hay un runner de Mac por cada una.)
+# Con etiqueta: tiene que coincidir con APP_VERSION de Gestor_contrasenas_secure.py. "v3.2.0" crea
+# una versión definitiva; "v3.2.0-beta" (con guion), una pre-release.
+# También se puede lanzar a mano: Actions → Release → Run workflow (con la etiqueta de un release).
+#
+# Antes de compilar se ejecutan TODAS las pruebas (pruebas.yml); si alguna falla no se publica nada.
+#
+# Secretos necesarios (Settings → Secrets and variables → Actions → New repository secret):
+#   CIPHERVAULT_ACTIVATION_URL      (el mismo valor del .env)
+#   CIPHERVAULT_LICENSE_PUBKEY      clave PÚBLICA de licencias (servidor_licencias/LEEME.md). Con ella
+#                                   el secreto de activación ya NO se mete en el .exe ni en la app de Mac.
+#   CIPHERVAULT_ACTIVATION_SECRET   solo mientras no uses licencias firmadas (sistema anterior)
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Etiqueta de un release que ya existe (por ejemplo v3.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+
+jobs:
+  pruebas:
+    uses: ./.github/workflows/pruebas.yml
+
+  # Con una etiqueta subida desde PyCharm: comprueba la versión y crea el release (los demás jobs
+  # le suben los archivos). Si el release ya existía (se publicó desde la web), no hace nada: esa
+  # publicación ya lanzó este mismo flujo.
+  preparar:
+    needs: pruebas
+    runs-on: ubuntu-latest
+    outputs:
+      seguir: ${{ steps.p.outputs.seguir }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+      - id: p
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "push" ]; then echo "seguir=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          APP_VERSION="$(sed -n 's/^APP_VERSION *= *"\([^"]*\)".*/\1/p' Gestor_contrasenas_secure.py | head -1)"
+          BASE="${TAG#v}"; BASE="${BASE%%-*}"
+          if [ -z "$APP_VERSION" ] || [ "$BASE" != "$APP_VERSION" ]; then
+            echo "::error::La etiqueta $TAG no coincide con APP_VERSION = $APP_VERSION en Gestor_contrasenas_secure.py. Corrige una de las dos, borra la etiqueta y vuelve a crearla."
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "El release $TAG ya existe (se publicó desde la web): ese evento ya compila y sube los archivos."
+            echo "seguir=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$TAG" in *-*) FLAG=--prerelease ;; *) FLAG=--latest ;; esac
+          VERSION="${TAG#v}"
+          {
+            echo "## Descargar CipherVault $VERSION"
+            echo
+            echo "| Sistema | Archivo |"
+            echo "| --- | --- |"
+            echo "| **Windows 10 u 11** (instalador) | \`CipherVault-Setup.exe\` |"
+            echo "| **Mac con Apple Silicon** (M1 o posterior, macOS 11 o superior) | \`CipherVault-macOS-AppleSilicon.zip\` |"
+            echo "| **Mac con Intel** (macOS 11 o superior) | \`CipherVault-macOS-Intel.zip\` |"
+            echo
+            echo "Los archivos aparecen aquí unos minutos después de publicar, cuando GitHub termina de compilarlos."
+            echo
+            if [ -f packaging/notas_version.md ]; then
+              cat packaging/notas_version.md
+            else
+              echo "### Novedades"
+              echo
+              echo "- (escribe aquí los cambios de esta versión)"
+            fi
+          } > "$RUNNER_TEMP/notas.md"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "CipherVault $VERSION" --notes-file "$RUNNER_TEMP/notas.md" "$FLAG"
+          echo "seguir=true" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: preparar
+    if: needs.preparar.outputs.seguir == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+      - name: Revisar secretos
+        shell: pwsh
+        env:
+          URL: ${{ secrets.CIPHERVAULT_ACTIVATION_URL }}
+          SECRET: ${{ secrets.CIPHERVAULT_ACTIVATION_SECRET }}
+          PUBKEY: ${{ secrets.CIPHERVAULT_LICENSE_PUBKEY }}
+        run: |
+          if (-not $env:URL -or (-not $env:SECRET -and -not $env:PUBKEY)) {
+            throw "Faltan los secretos: CIPHERVAULT_ACTIVATION_URL y CIPHERVAULT_LICENSE_PUBKEY (o el secreto anterior)."
+          }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Instalar Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Compilar (build.ps1)
+        shell: pwsh
+        env:
+          CIPHERVAULT_ACTIVATION_URL: ${{ secrets.CIPHERVAULT_ACTIVATION_URL }}
+          CIPHERVAULT_ACTIVATION_SECRET: ${{ secrets.CIPHERVAULT_ACTIVATION_SECRET }}
+          CIPHERVAULT_LICENSE_PUBKEY: ${{ secrets.CIPHERVAULT_LICENSE_PUBKEY }}
+        run: .\build.ps1
+      - name: Subir al release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $setup = Get-ChildItem dist -Filter "CipherVault-Setup-*.exe" | Select-Object -First 1
+          if (-not $setup) { throw "No se genero el instalador." }
+          Copy-Item $setup.FullName dist\CipherVault-Setup.exe
+          $files = @("dist\CipherVault-Setup.exe")
+          gh release upload $env:TAG @files --clobber --repo $env:GITHUB_REPOSITORY
+
+  macos:
+    needs: preparar
+    if: needs.preparar.outputs.seguir == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest      # arm64
+            nombre: AppleSilicon
+          - runner: macos-15-intel    # x86_64
+            nombre: Intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-desktop.txt pillow
+      - name: Configuración embebida (sin claves de desarrollador)
+        env:
+          CIPHERVAULT_ACTIVATION_URL: ${{ secrets.CIPHERVAULT_ACTIVATION_URL }}
+          CIPHERVAULT_ACTIVATION_SECRET: ${{ secrets.CIPHERVAULT_ACTIVATION_SECRET }}
+          CIPHERVAULT_LICENSE_PUBKEY: ${{ secrets.CIPHERVAULT_LICENSE_PUBKEY }}
+        run: |
+          if [ -z "$CIPHERVAULT_ACTIVATION_URL" ] || { [ -z "$CIPHERVAULT_ACTIVATION_SECRET" ] && [ -z "$CIPHERVAULT_LICENSE_PUBKEY" ]; }; then
+            echo "::error::Faltan los secretos CIPHERVAULT_ACTIVATION_URL y CIPHERVAULT_LICENSE_PUBKEY (o el secreto anterior)."
+            exit 1
+          fi
+          python - <<'PY'
+          import json, os
+          config = {"CIPHERVAULT_ACTIVATION_URL": os.environ.get("CIPHERVAULT_ACTIVATION_URL", "")}
+          if os.environ.get("CIPHERVAULT_LICENSE_PUBKEY"):
+              # Licencias firmadas: solo la clave PÚBLICA; el secreto no viaja en la app.
+              config["CIPHERVAULT_LICENSE_PUBKEY"] = os.environ["CIPHERVAULT_LICENSE_PUBKEY"]
+          else:
+              config["CIPHERVAULT_ACTIVATION_SECRET"] = os.environ.get("CIPHERVAULT_ACTIVATION_SECRET", "")
+          with open("desktop_runtime_config.json", "w", encoding="utf-8") as f:
+              json.dump(config, f, indent=2)
+          PY
+      - name: Compilar CipherVault.app
+        run: python -m PyInstaller --clean --noconfirm CipherVault-mac.spec
+      - name: Firma ad-hoc (gratis; la notarización de Apple requiere cuenta paga y no se usa)
+        run: |
+          codesign --force --deep --sign - dist/CipherVault.app
+          codesign --verify --deep --strict dist/CipherVault.app && echo "Firma ad-hoc correcta"
+      - name: Empaquetar y subir
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "Arquitectura: $(uname -m) -> $(lipo -archs dist/CipherVault.app/Contents/MacOS/CipherVault)"
+          ZIP="CipherVault-macOS-${{ matrix.nombre }}.zip"
+          ditto -c -k --sequesterRsrc --keepParent dist/CipherVault.app "$ZIP"
+          gh release upload "$TAG" "$ZIP" --clobber --repo "$GITHUB_REPOSITORY"
