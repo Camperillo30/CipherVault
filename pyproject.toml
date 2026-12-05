@@ -1,0 +1,26 @@
+# Configuración de herramientas (no cambia cómo se ejecuta ni se compila la app).
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["build", "dist", ".venv*", "servidor_licencias/node_modules"]
+
+[tool.ruff.lint]
+# Errores reales (F), sintaxis (E9), errores comunes (B) y seguridad (S).
+select = ["F", "E9", "B", "S"]
+ignore = [
+  "S101",   # assert en pruebas
+  "S110",   # try/except/pass: usados a propósito para no tumbar la interfaz (quedan en el log)
+  "S603", "S607", "S404",  # subprocess con comandos fijos (ioreg, osascript, open), sin shell
+  "S608",   # SQL con nombres de columna CONSTANTES del código (los valores siempre van con ?)
+  "S105", "S106", "S107",  # falsos positivos: textos como "service" o "16" no son contraseñas
+  "B008", "B905", "B904",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "B", "F811"]
+"Gestor_contrasenas_secure.py" = ["E402"]
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", ".venv311", ".venv312", "build", "dist", "Claude outputs"]
+skips = ["B110", "B404", "B603", "B607", "B608", "B105", "B106", "B107"]

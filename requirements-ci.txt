@@ -1,0 +1,10 @@
+# Versiones EXACTAS para las pruebas automáticas (GitHub Actions y verificación local).
+# Así una versión nueva de una librería no cambia el resultado de las pruebas sin avisar.
+# Todas son software libre: cryptography (Apache-2.0/BSD), segno (BSD), pytest (MIT),
+# ruff (MIT), bandit (Apache-2.0), pip-audit (Apache-2.0).
+cryptography==50.0.2
+segno==1.6.6
+pytest==9.2.0
+ruff==0.17.6
+bandit==1.9.4
+pip-audit==2.10.1

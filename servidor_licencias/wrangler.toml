@@ -1,0 +1,6 @@
+# Configuración para publicar con Wrangler (opcional: también se puede pegar worker.js en el
+# editor web de Cloudflare). Plan Free: sin tarjeta, sin cargos.
+name = "ciphervault-licencias"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true

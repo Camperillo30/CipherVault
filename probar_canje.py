@@ -4,9 +4,10 @@ Uso (en la carpeta del proyecto, con tu .env configurado):
     python probar_canje.py                      # usa el código de prueba sembrado en Make
     python probar_canje.py CODIGO email@x.com   # prueba un código real
 
-Comprueba: 1) que Make responde y la firma es válida, 2) que el mismo código en OTRO
-equipo se rechaza. Ojo: ligar un código a este equipo lo "gasta" (para el código de prueba,
-pídeme que lo reinicie o vacía el campo `machine` en el Data Store de Make).
+Comprueba: 1) que Make responde y la licencia viene firmada por el servidor (o, sin licencias
+firmadas, que la firma anterior es válida) y 2) cómo responde para OTRO equipo (cada código
+sirve en hasta 3). Ojo: cada corrida liga un "equipo falso" al código de prueba; para
+reiniciarlo, vacía el campo `machine` del código de prueba en el Data Store de Make.
 """
 import secrets
 import sys
@@ -43,9 +44,21 @@ try:
                                           fields["meses"], fields["created_at"], g.ACTIVATION_SECRET)
         firma_ok = str(body.get("sig", "")).lower() == expected
         print("Firma válida          :", firma_ok)
+    # Otro equipo: cada código sirve en hasta 3 equipos de la misma persona, así que aquí puede
+    # salir "ok" (aún hay cupo) o "used" (ya está en el máximo). Ambas respuestas son correctas;
+    # lo que NO debe pasar es que un identificador de equipo inválido reciba una licencia firmada.
     other, _ = call("equipo-falso-" + secrets.token_hex(4))
-    print("Otro equipo           :", other)
-    ok = firma_ok and other.get("error") == "used"
+    if other.get("error") == "used":
+        print("Otro equipo           : rechazado (el código ya está en su máximo de equipos) ✔")
+        other_ok = True
+    elif other.get("ok") is True:
+        print("Otro equipo           : aceptado (el código permite hasta 3 equipos) ✔")
+        other_ok = not other.get("token")          # identificador inválido: no debe venir firmado
+        print("  Sin licencia firmada para un identificador inválido:", other_ok)
+    else:
+        print("Otro equipo           :", other)
+        other_ok = False
+    ok = firma_ok and other_ok
     print("\nRESULTADO:", "TODO BIEN ✅" if ok else "REVISAR ❌")
 except g.ActivationError as exc:
     sys.exit(f"FALLO: {exc}")
