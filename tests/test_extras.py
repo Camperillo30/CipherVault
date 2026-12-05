@@ -129,6 +129,21 @@ def test_registrable_domain():
     assert cvx.registrable_domain("www.gov.co") == "www.gov.co"
 
 
+def pump(app, rounds=15):
+    import time
+    for _ in range(rounds):
+        app.root.update(); app.root.update_idletasks(); time.sleep(0.02)
+
+
+def test_titulo_de_navegador():
+    assert cvx.title_looks_like_browser("Sign in to GitHub · GitHub - Google Chrome")
+    assert cvx.title_looks_like_browser("Bancolombia — Mozilla Firefox")
+    assert cvx.title_looks_like_browser("Inicio - Personal: Microsoft Edge - Microsoft Edge")
+    assert not cvx.title_looks_like_browser("GitHub Desktop")
+    assert not cvx.title_looks_like_browser("Documento1 - Word")
+    assert not cvx.title_looks_like_browser("")
+
+
 def test_autoescritura_desde_la_app(ui, monkeypatch):
     app = ui
     typed = []
@@ -140,13 +155,19 @@ def test_autoescritura_desde_la_app(ui, monkeypatch):
     assert toasts and "bloqueado" in toasts[-1]                 # sin sesión: no escribe nada
     register_and_login(app)
     add(app, "GitHub", "ana@git", "Zq9#mLp2$vXr8&Kd")
+    # Navegador reconocido solo por el título y sin dirección legible: NO escribe (antes
+    # caía al título y una página falsa titulada «GitHub» recibía la contraseña).
+    monkeypatch.setattr(cvx, "browser_url", lambda h: "")
     app._on_autotype(1, "Sign in to GitHub · GitHub - Google Chrome")
-    for _ in range(30):
-        app.root.update(); app.root.after(20); app.root.update_idletasks()
-        if typed:
-            break
-        import time; time.sleep(0.05)
-    assert typed == [("ana@git", "Zq9#mLp2$vXr8&Kd", False)]
+    pump(app)
+    assert not typed and "No pude leer la dirección" in toasts[-1]
+    # Programa de escritorio emparejado por título: pide confirmar aunque haya una sola cuenta.
+    chooser = []
+    monkeypatch.setattr(app, "_autotype_chooser", lambda m, h, t: chooser.append([e["id"] for e in m]))
+    app._on_autotype(1, "GitHub Desktop")
+    pump(app)
+    assert not typed and len(chooser) == 1 and len(chooser[0]) == 1
+    monkeypatch.setattr(cvx, "browser_url", lambda h: "https://www.netflix.com/co/login")
     app._on_autotype(1, "Netflix - Google Chrome")
     assert "No hay ninguna contraseña" in toasts[-1]
 

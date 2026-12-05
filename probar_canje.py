@@ -30,13 +30,22 @@ try:
     print("Respuesta equipo real :", body)
     if body.get("ok") is not True:
         sys.exit("FALLO: Make no aceptó el código (¿ya usado, o no existe en el Data Store?)")
-    fields = {k: str(body.get(k, "")) for k in ("plan", "reference", "meses", "created_at")}
-    expected = LAM.response_signature(wanted, machine, nonce, fields["plan"], fields["reference"],
-                                      fields["meses"], fields["created_at"], g.ACTIVATION_SECRET)
-    print("Firma válida          :", str(body.get("sig", "")).lower() == expected)
+    if g.LICENSE_PUBKEY:      # licencias firmadas (servidor_licencias/): se comprueba con la clave pública
+        try:
+            g.LicenseActivationManager._verify_token_response(body, wanted, machine, nonce)
+            firma_ok = True
+        except g.ActivationError:
+            firma_ok = False
+        print("Licencia firmada válida:", firma_ok)
+    else:
+        fields = {k: str(body.get(k, "")) for k in ("plan", "reference", "meses", "created_at")}
+        expected = LAM.response_signature(wanted, machine, nonce, fields["plan"], fields["reference"],
+                                          fields["meses"], fields["created_at"], g.ACTIVATION_SECRET)
+        firma_ok = str(body.get("sig", "")).lower() == expected
+        print("Firma válida          :", firma_ok)
     other, _ = call("equipo-falso-" + secrets.token_hex(4))
     print("Otro equipo           :", other)
-    ok = str(body.get("sig", "")).lower() == expected and other.get("error") == "used"
+    ok = firma_ok and other.get("error") == "used"
     print("\nRESULTADO:", "TODO BIEN ✅" if ok else "REVISAR ❌")
 except g.ActivationError as exc:
     sys.exit(f"FALLO: {exc}")

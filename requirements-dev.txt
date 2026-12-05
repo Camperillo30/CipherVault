@@ -1,1 +1,6 @@
+# Herramientas de desarrollo (gratis y de código abierto)
 pytest>=8
+ruff>=0.17
+bandit>=1.9
+pip-audit>=2.9
+pre-commit>=4

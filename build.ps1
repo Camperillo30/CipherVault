@@ -155,6 +155,7 @@ $embeddedDesktopConfig = [ordered]@{
     CIPHERVAULT_WOMPI_LINK_MAP          = $wompiLinkMap
     CIPHERVAULT_ACTIVATION_URL          = Get-ConfigValue -Key "CIPHERVAULT_ACTIVATION_URL"
     CIPHERVAULT_ACTIVATION_SECRET       = Get-ConfigValue -Key "CIPHERVAULT_ACTIVATION_SECRET"
+    CIPHERVAULT_LICENSE_PUBKEY          = Get-ConfigValue -Key "CIPHERVAULT_LICENSE_PUBKEY"
     CIPHERVAULT_PRICE_PREMIUM_MENSUAL_COP = Get-ConfigValue -Key "CIPHERVAULT_PRICE_PREMIUM_MENSUAL_COP" -Default "9900"
     CIPHERVAULT_PRICE_PREMIUM_ANUAL_COP   = Get-ConfigValue -Key "CIPHERVAULT_PRICE_PREMIUM_ANUAL_COP" -Default "89900"
     CIPHERVAULT_PRICE_PREMIUM_VIDA_COP    = Get-ConfigValue -Key "CIPHERVAULT_PRICE_PREMIUM_VIDA_COP" -Default "149900"
@@ -176,9 +177,19 @@ if ($linkMapProps.Count -eq 0) {
         }
     }
 }
+# Licencias firmadas (servidor_licencias/): con la clave PUBLICA configurada el .exe ya no
+# necesita el secreto compartido, asi que NO se empaqueta (nadie puede extraerlo del .exe).
+if (-not [string]::IsNullOrWhiteSpace($embeddedDesktopConfig.CIPHERVAULT_LICENSE_PUBKEY)) {
+    $embeddedDesktopConfig.Remove("CIPHERVAULT_ACTIVATION_SECRET")
+    Write-Host "Licencias firmadas (Ed25519): el secreto de activacion NO se incluye en el .exe." -ForegroundColor Green
+} else {
+    $embeddedDesktopConfig.Remove("CIPHERVAULT_LICENSE_PUBKEY")
+    Write-Warning "Sin CIPHERVAULT_LICENSE_PUBKEY: se usa el sistema anterior (el secreto va dentro del .exe). Ver servidor_licencias/LEEME.md"
+}
 if ([string]::IsNullOrWhiteSpace($embeddedDesktopConfig.CIPHERVAULT_ACTIVATION_URL) -or
-    [string]::IsNullOrWhiteSpace($embeddedDesktopConfig.CIPHERVAULT_ACTIVATION_SECRET)) {
-    Write-Warning "CIPHERVAULT_ACTIVATION_URL o CIPHERVAULT_ACTIVATION_SECRET estan vacios. La app no podra activar licencias."
+    ([string]::IsNullOrWhiteSpace($embeddedDesktopConfig.CIPHERVAULT_ACTIVATION_SECRET) -and
+     [string]::IsNullOrWhiteSpace($embeddedDesktopConfig.CIPHERVAULT_LICENSE_PUBKEY))) {
+    Write-Warning "Falta CIPHERVAULT_ACTIVATION_URL o (CIPHERVAULT_LICENSE_PUBKEY / CIPHERVAULT_ACTIVATION_SECRET). La app no podra activar licencias."
 }
 
 # Escribe desktop_runtime_config.json en la carpeta del proyecto. CipherVault.spec

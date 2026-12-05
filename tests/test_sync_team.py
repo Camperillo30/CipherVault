@@ -1,6 +1,5 @@
 """Sincronización por carpeta (dos "equipos" = dos bases de datos) y bóveda de equipo."""
 import time
-from pathlib import Path
 
 import pytest
 
@@ -69,7 +68,7 @@ def test_dos_editores_guardando_a_la_vez(tmp_path):
     a_priv, a_pub = cvs.new_member_keypair()
     b_priv, b_pub = cvs.new_member_keypair()
     team = cvs.TeamVault.create(tmp_path, "Equipo", a_pub, "Ana", "")
-    team.add_member(cvs.member_code(b_pub), "Beto", "", "editor")
+    team.add_member(cvs.member_code(b_pub, cvs.sig_public(b_priv)), "Beto", "", "editor")
     team.save_merged(a_priv)
     ana, beto = cvs.TeamVault.open(team.path, a_priv), cvs.TeamVault.open(team.path, b_priv)
     ana.upsert({"service": "A", "password": "1"}); ana.save_merged(a_priv)
@@ -148,7 +147,7 @@ def test_boveda_de_equipo_en_la_app(ui, monkeypatch, tmp_path):
     register_and_login(app, user="beto", email="beto@x.com")
     app.user_version = "equipo"
     app._tab_team(); app.root.update()
-    beto_code = cvs.member_code(app._team_keys()[1])
+    beto_code = cvs.member_code(app._team_keys()[1], cvs.sig_public(app._team_keys()[0]))
     app._logout()
 
     # administrador: crea el equipo, agrega una entrada y al empleado
@@ -195,7 +194,7 @@ def test_registro_de_actividad_e_informe(tmp_path):
     a_priv, a_pub = cvs.new_member_keypair()
     b_priv, b_pub = cvs.new_member_keypair()
     team = cvs.TeamVault.create(tmp_path, "Pyme", a_pub, "Ana", "")
-    team.add_member(cvs.member_code(b_pub), "Beto", "", "editor")
+    team.add_member(cvs.member_code(b_pub, cvs.sig_public(b_priv)), "Beto", "", "editor")
     team.upsert({"service": "Banco", "password": "123"})
     team.save_merged(a_priv)
     beto = cvs.TeamVault.open(team.path, b_priv)

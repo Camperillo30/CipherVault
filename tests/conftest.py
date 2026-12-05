@@ -31,6 +31,7 @@ def isolated_data(tmp_path, monkeypatch):
     monkeypatch.setattr(gcs, "DB_FILE", str(tmp_path / "passwords.db"))
     monkeypatch.setattr(gcs, "CONFIG_FILE", str(tmp_path / "app_config.json"))
     monkeypatch.setattr(gcs, "VAULT_KDF_ITERATIONS", 1000)
+    monkeypatch.setattr(gcs, "_LAST_SEEN", None)
     return tmp_path
 
 

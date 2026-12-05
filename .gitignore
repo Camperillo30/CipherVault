@@ -88,3 +88,11 @@ Thumbs.db
 *.tar.zst
 # Notas que genera el flujo de publicación
 notas.md
+
+# Servidor de licencias: la clave privada NUNCA se versiona
+servidor_licencias/CLAVE_PRIVADA_NO_SUBIR.txt
+servidor_licencias/node_modules/
+servidor_licencias/.wrangler/
+
+# Carpeta de archivos que deja el asistente
+Claude outputs/

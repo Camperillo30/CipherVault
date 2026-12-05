@@ -149,6 +149,68 @@ def parse_password_csv(text: str) -> tuple[list[dict], int]:
     return records, skipped
 
 
+def parse_bitwarden_json(text: str) -> tuple[list[dict], int]:
+    """Exportación JSON SIN cifrar de Bitwarden (Herramientas → Exportar → .json). Devuelve
+    (registros, omitidos) con el mismo formato que parse_password_csv. Las exportaciones
+    cifradas ("encrypted": true) no se pueden leer sin la clave de Bitwarden."""
+    import json
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise ValueError("El archivo no es un JSON válido.") from exc
+    if not isinstance(data, dict) or "items" not in data:
+        raise ValueError("No parece una exportación JSON de Bitwarden (falta «items»).")
+    if data.get("encrypted"):
+        raise ValueError("Esa exportación de Bitwarden está cifrada. Expórtala como «.json» sin cifrar.")
+    folders = {f.get("id"): f.get("name", "") for f in data.get("folders") or [] if isinstance(f, dict)}
+    records, skipped = [], 0
+    for item in data.get("items") or []:
+        login = (item or {}).get("login") if isinstance(item, dict) else None
+        if item.get("type") != 1 or not isinstance(login, dict) or not login.get("password"):
+            skipped += 1
+            continue
+        uris = [u.get("uri", "") for u in login.get("uris") or [] if isinstance(u, dict) and u.get("uri")]
+        url = uris[0] if uris else ""
+        username = str(login.get("username") or "")
+        service = str(item.get("name") or "") or _host_from_url(url) or username or "Sin nombre"
+        category = str(folders.get(item.get("folderId"), "") or "").split("/")[-1].strip()
+        records.append({"service": service[:200], "url": url[:500], "username": username[:200],
+                        "password": str(login["password"]), "notes": str(item.get("notes") or ""),
+                        "totp": str(login.get("totp") or ""), "category": (category or "General")[:40]})
+    return records, skipped
+
+
+# ══════════════════════════════════════════════
+#  ¿HAY UNA VERSIÓN NUEVA? (GitHub, sin costo)
+# ══════════════════════════════════════════════
+def version_tuple(text: str) -> tuple[int, ...]:
+    nums = re.findall(r"\d+", (text or "").split("-")[0])
+    return tuple(int(n) for n in nums[:3]) or (0,)
+
+
+def latest_release(repo: str, timeout: float = 6.0) -> dict | None:
+    """Último release público de GitHub ({"version", "url", "prerelease"}) o None.
+    API pública sin autenticación: gratis y sin cobro posible (límite de 60 consultas por hora
+    por conexión; la app consulta como mucho una vez al día)."""
+    import json
+    import urllib.request
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo or ""):
+        return None
+    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases/latest",
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "CipherVault"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:      # noqa: S310 - URL fija https  # nosec B310
+        data = json.loads(resp.read(200_000).decode("utf-8"))
+    tag = str(data.get("tag_name") or "")
+    if not tag:
+        return None
+    return {"version": tag.lstrip("vV"), "url": str(data.get("html_url") or ""),
+            "prerelease": bool(data.get("prerelease"))}
+
+
+def is_newer(candidate: str, current: str) -> bool:
+    return version_tuple(candidate) > version_tuple(current)
+
+
 def records_to_csv(records: list[dict]) -> str:
     """CSV compatible con Chrome/Edge (name,url,username,password,note) más totp y categoría."""
     out = io.StringIO()
@@ -700,6 +762,24 @@ def is_browser_window(handle: int) -> bool:
             return bid in _MAC_SAFARI or bid in _MAC_CHROMIUM or bid in _MAC_OTHER_BROWSERS
     except Exception as exc:  # noqa: BLE001
         log.info("Auto-escritura: no se pudo identificar el programa (%s)", exc)
+    return False
+
+
+# Sufijos que los navegadores ponen en el título de la ventana. Sirven para reconocer un
+# navegador aunque no se haya podido identificar su ejecutable (versión portable, navegador
+# nuevo...): en ese caso NUNCA se empareja por título, porque el título lo controla la página.
+_BROWSER_TITLE_SUFFIXES = ("google chrome", "chromium", "microsoft edge", "microsoft\u200b edge",
+                           "mozilla firefox", "firefox", "brave", "opera", "vivaldi", "safari", "arc")
+
+
+def title_looks_like_browser(title: str) -> bool:
+    """True si el título de la ventana termina como el de un navegador («… - Google Chrome»)."""
+    text = re.sub(r"\s+", " ", (title or "")).strip().lower()
+    for sep in (" - ", " \u2014 ", " \u2013 "):
+        if sep in text:
+            tail = text.rsplit(sep, 1)[1].strip()
+            if any(tail == s or tail.startswith(s + " ") for s in _BROWSER_TITLE_SUFFIXES):
+                return True
     return False
 
 
