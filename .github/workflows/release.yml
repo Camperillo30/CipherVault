@@ -173,9 +173,17 @@ jobs:
               # Licencias firmadas: solo la clave PÚBLICA; el secreto no viaja en la app.
               # Se limpia (nombre pegado adelante, comillas, espacios) y se comprueba: con una
               # clave inválida la app no podría activar ninguna licencia, así que no se publica.
-              from cv_licencia import is_valid_public_key, normalize_public_key
-              pubkey = normalize_public_key(os.environ["CIPHERVAULT_LICENSE_PUBKEY"])
-              if not is_valid_public_key(pubkey):
+              # (Va aquí mismo y no importado de cv_licencia, para que funcione también al
+              # recompilar etiquetas viejas.)
+              import base64, re
+              pubkey = os.environ["CIPHERVAULT_LICENSE_PUBKEY"].strip()
+              pubkey = re.sub(r"^[A-Za-z_][A-Za-z0-9_]*\s*=\s*(?=\S)", "", pubkey).strip().strip("\"'")
+              pubkey = "".join(pubkey.split())
+              try:
+                  raw = base64.b64decode(pubkey.replace("-", "+").replace("_", "/") + "=" * (-len(pubkey) % 4), validate=True)
+              except ValueError:
+                  raw = b""
+              if len(raw) != 32:
                   raise SystemExit("::error::El secreto CIPHERVAULT_LICENSE_PUBKEY no es una clave Ed25519 válida "
                                    "(debe ser solo el valor, 44 caracteres terminados en '=').")
               config["CIPHERVAULT_LICENSE_PUBKEY"] = pubkey
