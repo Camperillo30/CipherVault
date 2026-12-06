@@ -171,7 +171,14 @@ jobs:
           config = {"CIPHERVAULT_ACTIVATION_URL": os.environ.get("CIPHERVAULT_ACTIVATION_URL", "")}
           if os.environ.get("CIPHERVAULT_LICENSE_PUBKEY"):
               # Licencias firmadas: solo la clave PÚBLICA; el secreto no viaja en la app.
-              config["CIPHERVAULT_LICENSE_PUBKEY"] = os.environ["CIPHERVAULT_LICENSE_PUBKEY"]
+              # Se limpia (nombre pegado adelante, comillas, espacios) y se comprueba: con una
+              # clave inválida la app no podría activar ninguna licencia, así que no se publica.
+              from cv_licencia import is_valid_public_key, normalize_public_key
+              pubkey = normalize_public_key(os.environ["CIPHERVAULT_LICENSE_PUBKEY"])
+              if not is_valid_public_key(pubkey):
+                  raise SystemExit("::error::El secreto CIPHERVAULT_LICENSE_PUBKEY no es una clave Ed25519 válida "
+                                   "(debe ser solo el valor, 44 caracteres terminados en '=').")
+              config["CIPHERVAULT_LICENSE_PUBKEY"] = pubkey
           else:
               config["CIPHERVAULT_ACTIVATION_SECRET"] = os.environ.get("CIPHERVAULT_ACTIVATION_SECRET", "")
           with open("desktop_runtime_config.json", "w", encoding="utf-8") as f:
