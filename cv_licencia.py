@@ -21,6 +21,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import re
 from datetime import datetime, timedelta
 
 from cryptography.exceptions import InvalidSignature
@@ -51,8 +52,34 @@ def _b64decode(text: str) -> bytes:
         raise LicenseTokenError("base64 inválido") from exc
 
 
+_PREFIJO_NOMBRE = re.compile(r"^\s*[A-Za-z_][A-Za-z0-9_]*\s*=\s*(?=\S)")
+
+
+def normalize_public_key(text: str) -> str:
+    """Limpia la clave pública tal como llega de .env o de un secreto de GitHub.
+
+    Tolera errores de copiado frecuentes: el nombre pegado adelante
+    ("CIPHERVAULT_LICENSE_PUBKEY=..."), comillas alrededor y espacios o saltos de línea.
+    No inventa nada: si después de limpiar no es una clave válida, load_public_key la rechaza.
+    """
+    t = (text or "").strip()
+    m = _PREFIJO_NOMBRE.match(t)
+    if m and not t[m.end():].strip().startswith("="):
+        t = t[m.end():]
+    t = t.strip().strip("\"'").strip()
+    return "".join(t.split())
+
+
+def is_valid_public_key(text: str) -> bool:
+    try:
+        load_public_key(text)
+        return True
+    except LicenseTokenError:
+        return False
+
+
 def load_public_key(public_b64: str) -> Ed25519PublicKey:
-    raw = _b64decode(public_b64)
+    raw = _b64decode(normalize_public_key(public_b64))
     if len(raw) != 32:
         raise LicenseTokenError("La clave pública de licencias debe tener 32 bytes")
     return Ed25519PublicKey.from_public_bytes(raw)

@@ -402,7 +402,11 @@ ACTIVATION_SECRET = _env_str("CIPHERVAULT_ACTIVATION_SECRET", "")
 # licencias son tokens firmados que nadie puede fabricar y el .exe ya no necesita el secreto
 # compartido. Sin ella se usa el sistema anterior (sello HMAC), para no romper nada mientras
 # se publica el servidor de firma.
-LICENSE_PUBKEY = _env_str("CIPHERVAULT_LICENSE_PUBKEY", "")
+# normalize_public_key tolera el nombre pegado adelante, comillas o espacios (error de copiado
+# en .env o en el secreto de GitHub); si aun así no es válida, se avisa en el registro.
+LICENSE_PUBKEY = cvl.normalize_public_key(_env_str("CIPHERVAULT_LICENSE_PUBKEY", ""))
+if LICENSE_PUBKEY and not cvl.is_valid_public_key(LICENSE_PUBKEY):
+    logging.getLogger("ciphervault").error("CIPHERVAULT_LICENSE_PUBKEY no es una clave Ed25519 válida")
 ACTIVATION_TIMEOUT = 12   # segundos
 # Equipos (PC) en los que se puede activar un mismo código. El límite real lo aplica el
 # escenario de canje de Make; este valor solo se usa en los textos de la app.

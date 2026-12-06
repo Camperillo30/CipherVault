@@ -180,6 +180,21 @@ if ($linkMapProps.Count -eq 0) {
 # Licencias firmadas (servidor_licencias/): con la clave PUBLICA configurada el .exe ya no
 # necesita el secreto compartido, asi que NO se empaqueta (nadie puede extraerlo del .exe).
 if (-not [string]::IsNullOrWhiteSpace($embeddedDesktopConfig.CIPHERVAULT_LICENSE_PUBKEY)) {
+    # Limpia errores de copiado (nombre pegado adelante, comillas, espacios) y exige una clave
+    # Ed25519 real (32 bytes en base64). Con una clave invalida la app no podria activar
+    # ninguna licencia, asi que la compilacion se detiene en vez de publicar algo roto.
+    $pk = [string]$embeddedDesktopConfig.CIPHERVAULT_LICENSE_PUBKEY
+    $pk = ($pk.Trim() -replace '^[A-Za-z_][A-Za-z0-9_]*\s*=\s*(?=\S)', '').Trim().Trim('"', "'") -replace '\s', ''
+    $pkBytes = $null
+    try {
+        $std = $pk.Replace('-', '+').Replace('_', '/')
+        $std = $std + ('=' * ((4 - $std.Length % 4) % 4))
+        $pkBytes = [Convert]::FromBase64String($std)
+    } catch { $pkBytes = $null }
+    if ($null -eq $pkBytes -or $pkBytes.Length -ne 32) {
+        throw "CIPHERVAULT_LICENSE_PUBKEY no es una clave Ed25519 valida (debe ser solo el valor, 44 caracteres terminados en '='). Revisa .env o el secreto de GitHub."
+    }
+    $embeddedDesktopConfig.CIPHERVAULT_LICENSE_PUBKEY = $pk
     $embeddedDesktopConfig.Remove("CIPHERVAULT_ACTIVATION_SECRET")
     Write-Host "Licencias firmadas (Ed25519): el secreto de activacion NO se incluye en el .exe." -ForegroundColor Green
 } else {
@@ -443,4 +458,4 @@ Write-Host ""
 if (-not $exeSigned) {
     Write-Host "El .exe NO esta firmado. Para quitar los avisos de SmartScreen y antivirus, configura" -ForegroundColor Yellow
     Write-Host "CIPHERVAULT_SIGN_THUMBPRINT o CIPHERVAULT_SIGN_PFX en .env (ver README, 'Firma de codigo')." -ForegroundColor Yellow
-}
+}

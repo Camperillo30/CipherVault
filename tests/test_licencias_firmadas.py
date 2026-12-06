@@ -179,3 +179,29 @@ def test_worker_node_firma_compatible():
     assert fields["reference"] == "REF-ñ-1" and fields["meses"] == "1"
     issued = cvl.parse_datetime(fields["issued_at"])                   # UTC → hora local
     assert fields["issued_at"].endswith("Z") and abs((issued - datetime.now()).total_seconds()) < 120
+
+
+def test_clave_publica_mal_copiada_se_limpia():
+    """El secreto de GitHub de la v3.4.1 traía el nombre pegado adelante; eso no debe romper las licencias."""
+    import cv_licencia as cvl
+
+    buena = "Owrf543VbtYkqjOniE1MWPl/G9YT5u6L4UQ6Wadg+ow="
+    variantes = [
+        buena,
+        f"CIPHERVAULT_LICENSE_PUBKEY={buena}",
+        f"CIPHERVAULT_LICENSE_PUBKEY = {buena}",
+        f'"{buena}"',
+        f"  '{buena}'\n",
+        f'CIPHERVAULT_LICENSE_PUBKEY="{buena}"',
+        buena[:20] + "\n" + buena[20:],
+    ]
+    for v in variantes:
+        assert cvl.normalize_public_key(v) == buena, v
+        assert cvl.is_valid_public_key(v), v
+
+
+def test_clave_publica_invalida_se_rechaza():
+    import cv_licencia as cvl
+
+    for mala in ["", "abc", "CIPHERVAULT_LICENSE_PUBKEY=", "Owrf543VbtYkqjOniE1MWPl/G9YT5u6L4UQ6Wadg", "x" * 60]:
+        assert not cvl.is_valid_public_key(mala), mala

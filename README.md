@@ -14,11 +14,7 @@
 
 ## Descargar
 
-| Sistema | Descarga |
-| --- | --- |
-| Windows 10 u 11 (instalador) | [`CipherVault-Setup.exe`](https://github.com/Camperillo30/CipherVault/releases/latest/download/CipherVault-Setup.exe) |
-| Mac con Apple Silicon (M1 o posterior, macOS 11 o superior) | [`CipherVault-macOS-AppleSilicon.zip`](https://github.com/Camperillo30/CipherVault/releases/latest/download/CipherVault-macOS-AppleSilicon.zip) |
-| Mac con Intel (macOS 11 o superior) | [`CipherVault-macOS-Intel.zip`](https://github.com/Camperillo30/CipherVault/releases/latest/download/CipherVault-macOS-Intel.zip) |
+Descarga CipherVault para Windows o Mac desde el [sitio web](https://claude.ai/artifact/CE3mjxkr9kbVoju1Jr2SFo).
 
 ¿Dudas? Escribe por [WhatsApp](https://wa.me/573054139394) o a `ciphervaultpass@gmail.com`.
 
@@ -140,7 +136,7 @@ No distribuyas: `.env`, `developer.license`, `dev_credentials.json`, `desktop_ru
 
 ### Publicar una versión
 
-Los enlaces de *Descargar* apuntan siempre a la última versión publicada en Releases (las *pre-release* no cuentan como «última»), con nombres de archivo fijos.
+Los botones de descarga del sitio web apuntan siempre a la última versión publicada en Releases (las *pre-release* no cuentan como «última»), con nombres de archivo fijos.
 
 1. Sube `APP_VERSION` en `Gestor_contrasenas_secure.py` (por ejemplo a `3.4.0`), escribe las novedades en `packaging/notas_version.md` y haz *Commit and Push* en PyCharm.
 2. Crea la etiqueta en PyCharm (*Git > New Tag*): `v3.4.0` para una versión definitiva, o `v3.4.0-beta` (con guion) para una pre-release.
