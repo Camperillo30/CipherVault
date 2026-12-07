@@ -5,7 +5,7 @@ Funciones puras extraídas de Gestor_contrasenas_secure.py (paso 1 de la separac
 ver docs/ARQUITECTURA.md). Gestor_contrasenas_secure las reexporta con los mismos nombres, así
 que el resto del código y las pruebas no cambian.
 
-© 2026 S.C.A - CipherVault. Todos los derechos reservados.
+© 2026 S.C.A Solutions - CipherVault. Todos los derechos reservados.
 """
 from __future__ import annotations
 

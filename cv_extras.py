@@ -11,7 +11,7 @@ cv_extras.py – Funciones de apoyo de CipherVault que no dependen de la interfa
 Todo lo específico de Windows se carga de forma perezosa: en otros sistemas, o si
 faltan los paquetes, las funciones informan que no están disponibles en vez de fallar.
 
-© 2026 S.C.A - CipherVault. Todos los derechos reservados. Software con licencia
+© 2026 S.C.A Solutions - CipherVault. Todos los derechos reservados. Software con licencia
 comercial: queda prohibida su copia, distribución o modificación sin autorización
 expresa del autor.
 """
@@ -446,7 +446,7 @@ def build_emergency_kit_pdf(username: str, email: str, data_folder: str,
     y -= 56
     text(56, 9, f"Soporte: {support_email}", gray=True)
     y -= 14
-    text(56, 9, "CipherVault - S.C.A. Este documento no contiene ninguna contraseña.", gray=True)
+    text(56, 9, "CipherVault - S.C.A Solutions. Este documento no contiene ninguna contraseña.", gray=True)
 
     stream = "\n".join(ops).encode("latin-1")
     objects = [

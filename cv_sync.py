@@ -1,7 +1,7 @@
 """
 cv_sync.py – Sincronización por carpeta y bóveda de equipo de CipherVault.
 
-Ninguna de las dos funciones usa servidores de S.C.A: los datos viajan en archivos
+Ninguna de las dos funciones usa servidores de S.C.A Solutions: los datos viajan en archivos
 CIFRADOS dentro de una carpeta que el usuario ya sincroniza (OneDrive, Google Drive,
 Dropbox o una carpeta compartida de la red de la empresa).
 
@@ -16,7 +16,7 @@ Cada entrada tiene un identificador estable (uid) y una fecha de actualización 
 "YYYY-MM-DD HH:MM:SS"). Al mezclar gana la versión más reciente, y una lápida
 (tombstone) borra la entrada si es posterior a su última modificación.
 
-© 2026 S.C.A - CipherVault. Todos los derechos reservados. Software con licencia
+© 2026 S.C.A Solutions - CipherVault. Todos los derechos reservados. Software con licencia
 comercial: queda prohibida su copia, distribución o modificación sin autorización
 expresa del autor.
 """

@@ -14,7 +14,7 @@ marca el contenido como "privado" para que esos servicios no lo guarden:
 
 No usa paquetes nuevos: ctypes en Windows y pyobjc (ya incluido para macOS).
 
-© 2026 S.C.A - CipherVault. Todos los derechos reservados.
+© 2026 S.C.A Solutions - CipherVault. Todos los derechos reservados.
 """
 from __future__ import annotations
 

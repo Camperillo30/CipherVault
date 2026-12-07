@@ -13,7 +13,7 @@ muestran en una ventana.
 No confundir con src/main.py: ese es un proyecto aparte, una versión de consola
 simplificada con fines académicos.
 
-© 2026 S.C.A - CipherVault. Todos los derechos reservados. Software con
+© 2026 S.C.A Solutions - CipherVault. Todos los derechos reservados. Software con
 licencia comercial: queda prohibida su copia, distribución o modificación
 sin autorización expresa del autor.
 """

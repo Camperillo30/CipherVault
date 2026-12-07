@@ -758,7 +758,7 @@ def dec_text(vault: Fernet, value) -> str:
 # Los sellos hechos con la clave fija anterior dejan de valer: la app los trata como
 # "tampered" y la auto-reparación los vuelve a pedir a Make (necesita activation_hash).
 _SEAL_LABEL = b"ciphervault/license-seal/v2"
-_SEAL_KEY_SIN_SECRETO = b"CipherVault/license-seal/v1/S.C.A/2026"   # solo sin secreto (código fuente sin .env)
+_SEAL_KEY_SIN_SECRETO = b"CipherVault/license-seal/v1/S.C.A/2026"   # valor fijo: NO cambiarlo con la marca (invalidaría los sellos)
 
 
 def _seal_base_key() -> bytes:
@@ -1475,9 +1475,9 @@ def get_features(version: str) -> dict:
 #  MARCA / COPYRIGHT
 # ══════════════════════════════════════════════
 APP_NAME = "CipherVault"
-APP_VERSION = "3.4.1"   # build.ps1 la usa para nombrar el instalador
+APP_VERSION = "3.4.2"   # build.ps1 la usa para nombrar el instalador
 SUPPORT_EMAIL = "ciphervaultpass@gmail.com"
-APP_AUTHOR = "S.C.A"
+APP_AUTHOR = "S.C.A Solutions"
 APP_COPYRIGHT_YEAR = "2026"
 APP_COPYRIGHT_TEXT = (
     f"© {APP_COPYRIGHT_YEAR} {APP_AUTHOR} - {APP_NAME}. Todos los derechos "

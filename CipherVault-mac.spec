@@ -82,6 +82,6 @@ app = BUNDLE(
         # Auto-escritura: leer la dirección de la pestaña de Safari/Chrome/Edge/Brave con AppleScript
         'NSAppleEventsUsageDescription': 'CipherVault lee la dirección de la página abierta para '
                                          'saber qué usuario y contraseña escribir con Ctrl + Option + A.',
-        'NSHumanReadableCopyright': '© 2026 S.C.A - CipherVault. Todos los derechos reservados.',
+        'NSHumanReadableCopyright': '© 2026 S.C.A Solutions - CipherVault. Todos los derechos reservados.',
     },
 )

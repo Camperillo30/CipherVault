@@ -14,7 +14,7 @@ Formato de una licencia (lo que se guarda en users.license_token, una lista JSON
     {"t": base64(JSON canónico de los campos), "s": base64(firma Ed25519 de esos bytes)}
 Campos: v, code_hash, machine, nonce, plan, reference, meses, created_at, issued_at.
 
-© 2026 S.C.A - CipherVault. Todos los derechos reservados.
+© 2026 S.C.A Solutions - CipherVault. Todos los derechos reservados.
 """
 from __future__ import annotations
 

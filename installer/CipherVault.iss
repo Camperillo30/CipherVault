@@ -15,7 +15,7 @@
 #endif
 
 #define AppName "CipherVault"
-#define AppPublisher "S.C.A"
+#define AppPublisher "S.C.A Solutions"
 #define AppExe "CipherVault.exe"
 
 [Setup]
