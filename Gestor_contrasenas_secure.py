@@ -1530,7 +1530,7 @@ THEMES = {
 FONT_SCALES = {"Normal": 1.0, "Grande": 1.15, "Muy grande": 1.3}
 UPDATE_REPO = "Camperillo30/CipherVault"
 # Página web de CipherVault (sección Descargas): la abre el botón «Descargar» del aviso de versión nueva.
-DOWNLOAD_PAGE_URL = "https://claude.ai/artifact/CE3mjxkr9kbVoju1Jr2SFo"
+DOWNLOAD_PAGE_URL = "https://claude.ai/artifact/CE3mjxkr9kbVoju1Jr2SFo#gratis"
 
 
 def apply_theme(name: str) -> str:
