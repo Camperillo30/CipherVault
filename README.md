@@ -54,7 +54,7 @@ En Mac no está Windows Hello; todo lo demás funciona igual (bóveda, 2FA, sinc
 - **Instalador para Windows** (Inno Setup) y firma de código del `.exe` cuando hay certificado.
 - **Portapapeles privado que se limpia solo** a los 30 segundos de copiar una contraseña. En Windows la copia no queda en el historial (Win+V) ni en el portapapeles en la nube; en Mac se marca como oculta para los gestores de historial.
 - **Tema claro u oscuro y tamaño de letra** (normal, grande, muy grande), con contraste suficiente para leer bien.
-- **Aviso de versión nueva** (se puede desactivar en Configuración): como mucho una consulta al día a GitHub.
+- **Aviso de versión nueva** (se puede desactivar en Configuración): como mucho una consulta al día a GitHub. Si hay una versión más nueva, aparece una franja arriba de la app con el botón **Descargar**, que abre la web, hasta que la cierres con ✕.
 - **Respaldos más útiles:** como máximo uno por hora, se guardan los de las últimas 24 horas y uno por día de la última semana, además de una copia automática antes de borrar, importar o cambiar la contraseña maestra.
 - **Tutorial guiado** dentro de la app.
 

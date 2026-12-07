@@ -97,20 +97,72 @@ def test_generador_modo_frase_en_la_app(ui):
     assert len(app.gen_result.get()) == app.gen_len.get()
 
 
-def test_aviso_de_version_nueva_sin_red(ui, monkeypatch):
+def _textos(widget):
+    return [w.cget("text") for w in widget.winfo_children()]
+
+
+def _boton(widget, texto):
+    return next(w for w in widget.winfo_children() if w.cget("text") == texto)
+
+
+def test_aviso_de_version_nueva_con_franja(ui, monkeypatch):
     app = ui
     register_and_login(app)
-    toasts = []
-    monkeypatch.setattr(app, "_toast", lambda msg, seconds=4: toasts.append(msg))
+    abiertos, consultas = [], []
     monkeypatch.setattr(app, "_run_background", lambda func, done: done(func(), None))
-    monkeypatch.setattr(cvx, "latest_release", lambda repo: {"version": "9.0.0", "url": "", "prerelease": False})
+    monkeypatch.setattr(gcs.webbrowser, "open", lambda url, *a, **k: abiertos.append(url))
+
+    def github(repo):
+        consultas.append(repo)
+        return {"version": "9.0.0", "url": "", "prerelease": False}
+    monkeypatch.setattr(cvx, "latest_release", github)
+
     app._check_updates()
-    assert toasts and "9.0.0" in toasts[-1]
-    app._check_updates()                                      # una vez al día
-    assert len(toasts) == 1
+    assert app.update_banner is not None and app.update_banner.winfo_exists()
+    assert any("9.0.0" in t for t in _textos(app.update_banner))
+    _boton(app.update_banner, "Descargar").invoke()
+    assert abiertos == [gcs.DOWNLOAD_PAGE_URL]
+
+    # Se recuerda: al volver al panel sale otra vez, sin consultar de nuevo GitHub ese día.
+    app._show_main()
+    assert app.update_banner is not None and app.update_banner.winfo_exists()
+    app._check_updates()
+    assert len(consultas) == 1
+
+    # Al cerrarla no vuelve para esa versión...
+    _boton(app.update_banner, "✕").invoke()
+    assert app.update_banner is None and app.config["update_dismissed"] == "9.0.0"
+    app._show_main()
+    assert app.update_banner is None
+
+    # ...pero sí para la siguiente.
+    monkeypatch.setattr(cvx, "latest_release", lambda repo: {"version": "9.1.0", "url": "", "prerelease": False})
+    app._check_updates(force=True)
+    assert any("9.1.0" in t for t in _textos(app.update_banner))
+
+    # Si GitHub ya no tiene nada más nuevo, la olvida; y con la opción apagada no sale nada.
+    monkeypatch.setattr(cvx, "latest_release", lambda repo: {"version": gcs.APP_VERSION, "url": "", "prerelease": False})
+    app._check_updates(force=True)
+    app._show_main()
+    assert app.update_banner is None
+    assert cvx.is_newer("3.10.0", "3.3.2") and not cvx.is_newer("3.3.2", "3.3.2")
+
+
+def test_sin_internet_o_version_de_prueba_no_hay_franja(ui, monkeypatch):
+    app = ui
+    register_and_login(app)
+    monkeypatch.setattr(app, "_run_background", lambda func, done: done(None, OSError("sin red")))
+    app._check_updates(force=True)
+    assert app.update_banner is None
+    monkeypatch.setattr(app, "_run_background", lambda func, done: done(func(), None))
+    monkeypatch.setattr(cvx, "latest_release", lambda repo: {"version": "9.0.0-beta", "url": "", "prerelease": True})
+    app._check_updates(force=True)
+    assert app.update_banner is None
+    monkeypatch.setattr(cvx, "latest_release", lambda repo: {"version": "9.0.0", "url": "", "prerelease": False})
     app.config["check_updates"] = False
     app._check_updates(force=False)
-    assert cvx.is_newer("3.10.0", "3.3.2") and not cvx.is_newer("3.3.2", "3.3.2")
+    app._show_main()
+    assert app.update_banner is None
 
 
 def test_repo_invalido_no_consulta_nada():

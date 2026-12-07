@@ -1475,7 +1475,7 @@ def get_features(version: str) -> dict:
 #  MARCA / COPYRIGHT
 # ══════════════════════════════════════════════
 APP_NAME = "CipherVault"
-APP_VERSION = "3.4.2"   # build.ps1 la usa para nombrar el instalador
+APP_VERSION = "3.4.3"   # build.ps1 la usa para nombrar el instalador
 SUPPORT_EMAIL = "ciphervaultpass@gmail.com"
 APP_AUTHOR = "S.C.A Solutions"
 APP_COPYRIGHT_YEAR = "2026"
@@ -1529,6 +1529,8 @@ THEMES = {
 }
 FONT_SCALES = {"Normal": 1.0, "Grande": 1.15, "Muy grande": 1.3}
 UPDATE_REPO = "Camperillo30/CipherVault"
+# Página web de CipherVault (sección Descargas): la abre el botón «Descargar» del aviso de versión nueva.
+DOWNLOAD_PAGE_URL = "https://claude.ai/artifact/CE3mjxkr9kbVoju1Jr2SFo"
 
 
 def apply_theme(name: str) -> str:
@@ -1858,6 +1860,7 @@ class CipherVaultApp(GeneradorMixin, ContrasenasMixin, SeguridadMixin, PlanesMix
             "autotype_enter": False,
             "font_scale": "Normal",
             "check_updates": True,
+            "update_dismissed": "",
         }
         try:
             if os.path.exists(CONFIG_FILE):
@@ -2826,9 +2829,13 @@ class CipherVaultApp(GeneradorMixin, ContrasenasMixin, SeguridadMixin, PlanesMix
 
     def _check_updates(self, force: bool = False):
         """Como mucho una vez al día (y solo si el usuario lo permite) pregunta a GitHub si hay
-        una versión nueva y lo avisa con un mensaje discreto. Sin conexión, no pasa nada."""
+        una versión nueva. Si la hay, deja una franja arriba de la app con el botón «Descargar»
+        hasta que el usuario la cierre. La versión encontrada se guarda, así que la franja vuelve
+        a salir al abrir la app aunque ese día ya se haya consultado o no haya internet.
+        Sin conexión, no pasa nada."""
         if not force and not self.config.get("check_updates", True):
             return
+        self._show_update_banner()
         today = datetime.now().strftime("%Y-%m-%d")
         try:
             with db() as conn:
@@ -2843,11 +2850,73 @@ class CipherVaultApp(GeneradorMixin, ContrasenasMixin, SeguridadMixin, PlanesMix
         def done(info, error):
             if error or not info or info.get("prerelease"):
                 return
-            if cvx.is_newer(info["version"], APP_VERSION):
-                self._toast(f"Hay una versión nueva de CipherVault ({info['version']}). "
-                            "Descárgala desde la página web de CipherVault.", seconds=10)
-                log.info("Versión nueva disponible: %s", info["version"])
+            version = str(info.get("version") or "")
+            known = version if cvx.is_newer(version, APP_VERSION) else ""
+            try:
+                with db() as conn:
+                    conn.execute("INSERT INTO app_meta(key, value) VALUES('update_available', ?) "
+                                 "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (known,))
+            except sqlite3.Error:
+                return
+            if known:
+                log.info("Versión nueva disponible: %s", known)
+                self._show_update_banner()
         self._run_background(lambda: cvx.latest_release(UPDATE_REPO), done)
+
+    def _pending_update(self) -> str:
+        """Versión nueva conocida que el usuario aún no ha cerrado, o "" si no hay ninguna."""
+        if not self.config.get("check_updates", True):
+            return ""
+        try:
+            with db() as conn:
+                row = conn.execute("SELECT value FROM app_meta WHERE key='update_available'").fetchone()
+        except sqlite3.Error:
+            return ""
+        version = str(row[0] if row and row[0] else "")
+        if not version or not cvx.is_newer(version, APP_VERSION) or self.config.get("update_dismissed") == version:
+            return ""
+        return version
+
+    def _show_update_banner(self):
+        """Franja fija arriba del panel principal: «Versión X disponible» + Descargar + ✕."""
+        frame = getattr(self, "_main_root_frame", None)
+        if not self.current_user or frame is None or not frame.winfo_exists():
+            return
+        current = getattr(self, "update_banner", None)
+        if current is not None and current.winfo_exists():
+            return
+        version = self._pending_update()
+        if not version:
+            return
+        bg, fg = C["primary"], "#ffffff"
+        bar = tk.Frame(frame, bg=bg)
+        bar.pack(side="top", fill="x", before=self._main_sidebar)
+        tk.Label(bar, text=f"⬆  CipherVault {version} ya está disponible. "
+                           "Al actualizar conservas tus contraseñas y tu plan.",
+                 bg=bg, fg=fg, font=("Segoe UI", 10, "bold"), anchor="w", justify="left",
+                 wraplength=self._s(700)).pack(side="left", fill="x", expand=True, padx=12, pady=7)
+        tk.Button(bar, text="✕", command=lambda: self._dismiss_update_banner(version),
+                  relief="flat", bd=0, bg=bg, fg=fg, activebackground=bg, activeforeground=fg,
+                  font=("Segoe UI", 11, "bold"), cursor="hand2", padx=8).pack(side="right", padx=(0, 6))
+        tk.Button(bar, text="Descargar", command=self._open_download_page,
+                  relief="flat", bd=0, bg="#ffffff", fg="#3d2fb0", activebackground="#ecebff",
+                  activeforeground="#3d2fb0", font=("Segoe UI", 10, "bold"), cursor="hand2",
+                  padx=14, pady=3).pack(side="right", padx=6, pady=6)
+        self.update_banner = bar
+
+    def _dismiss_update_banner(self, version: str):
+        """Cierra la franja; no vuelve a salir para esta versión (sí para la siguiente)."""
+        self.config["update_dismissed"] = version
+        with contextlib.suppress(OSError):
+            self._save_config()
+        bar = getattr(self, "update_banner", None)
+        if bar is not None and bar.winfo_exists():
+            bar.destroy()
+        self.update_banner = None
+
+    def _open_download_page(self):
+        """Abre la sección de descargas de la web de CipherVault en el navegador."""
+        webbrowser.open(DOWNLOAD_PAGE_URL)
 
     def _license_notice(self) -> tuple[str, str] | None:
         """(título, texto) del aviso sobre la vigencia del plan, o None si no hay nada que avisar:
@@ -3123,6 +3192,8 @@ class CipherVaultApp(GeneradorMixin, ContrasenasMixin, SeguridadMixin, PlanesMix
         sidebar = tk.Frame(root_frame, bg=C["card"], width=self._s(240))
         sidebar.pack(side="left", fill="y")
         sidebar.pack_propagate(False)
+        # La franja de «versión nueva» va arriba del panel completo (ver _show_update_banner).
+        self._main_root_frame, self._main_sidebar, self.update_banner = root_frame, sidebar, None
 
         # header sidebar
         hdr = tk.Frame(sidebar, bg=get_features(self.user_version)["color"], height=90)
@@ -3199,6 +3270,7 @@ class CipherVaultApp(GeneradorMixin, ContrasenasMixin, SeguridadMixin, PlanesMix
                                 padx=self._s(24), pady=self._s(20))
 
         self._tab_dashboard()
+        self._show_update_banner()
 
     # ─────────────────────────────────────────
     #  TAB: DASHBOARD
