@@ -1,4 +1,4 @@
 ### Novedades
 
-- **Aviso de versión nueva más visible:** cuando hay una versión nueva, aparece una franja arriba de la app con el botón **Descargar**, que abre la página de descargas. Se queda hasta que la cierres con ✕ y no vuelve a salir para esa versión. Se puede apagar en Configuración.
+- **El botón Descargar del aviso de versión nueva** ahora abre la página de CipherVault directamente en la sección de descargas.
 - Tus contraseñas, tu plan y tus ajustes se conservan al actualizar.
