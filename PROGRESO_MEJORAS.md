@@ -47,7 +47,7 @@ Línea base antes de tocar nada: 93 pruebas pasan (Linux, Python 3.12, Xvfb).
 ## Segunda parte (4 dic, noche)
 | Pendiente | Estado | Prueba real |
 |---|---|---|
-| Servidor de firma en Cloudflare | ✅ publicado: `https://ciphervault-licencias.ciphervault-sca.workers.dev` | script y sus 2 secretos confirmados por la API de Cloudflare; la clave privada se generó DENTRO de Cloudflare y no existe en ningún otro lado. No se pudo hacer una llamada real desde aquí (sin salida a internet, Chrome desconectado): la prueba final es `python probar_canje.py` |
+| Servidor de firma en Cloudflare | ✅ publicado: `https://ciphervault-licencias.sca-solutions.workers.dev` | script y sus 2 secretos confirmados por la API de Cloudflare; la clave privada se generó DENTRO de Cloudflare y no existe en ningún otro lado. No se pudo hacer una llamada real desde aquí (sin salida a internet, Chrome desconectado): la prueba final es `python probar_canje.py` |
 | Paso nuevo en Make | ✅ escenario «CipherVault - Canje de codigo» actualizado y activo | módulo HTTP → Worker; `token` y `tsig` agregados a las respuestas; `sig` se conserva (versiones viejas y FileSync Pro). Si el Worker falla, Make no se detiene |
 | Clave pública en `.env` | ⏳ tú (el `.env` está protegido para las herramientas remotas) | |
 | Separación del archivo principal (R1) | ✅ | ver arriba |
