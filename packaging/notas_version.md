@@ -1,5 +1,6 @@
 ### Novedades
 
-- **Activación de licencias más protegida:** la conexión con el servicio de activación ahora va identificada, para bloquear peticiones automáticas que no vienen de la app.
-- Si tienes una versión anterior, actualiza a esta para poder activar o renovar tu plan.
+- **Plan Equipo con pago anual:** paga 12 meses de una vez, ahorra un 24 % y reparte los códigos una sola vez al año.
+- **Los planes anuales duran 365 días completos** (antes se contaban 360).
+- El plan de por vida ahora aparece solo cuando hay una oferta. Si ya lo tienes, lo conservas.
 - Tus contraseñas, tu plan y tus ajustes se conservan al actualizar.
