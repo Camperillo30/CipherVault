@@ -40,21 +40,21 @@ La **clave del registro** es el `code_hash`. Crea un segundo Data Store `CipherV
 |---|---|---|---|
 | `premium_mensual` | 9.900 COP (`990000` centavos) | `premium` | 1 |
 | `premium_anual` | 89.900 COP (`8990000` centavos) | `premium` | 12 |
-| `premium_vida` | 149.900 COP (`14990000` centavos) | `premium` | 1200 |
+| `premium_vida` | 199.900 COP (`19990000` centavos) | `premium` | 1200 |
 | `equipo_3` (`eBC1hf`) | 24.900 COP (`2490000`) | `equipo` | 1, **3 códigos** |
 | `equipo_5` (`5znGkS`) | 37.900 COP (`3790000`) | `equipo` | 1, **5 códigos** |
 | `equipo_10` (`wnQAUN`) | 64.900 COP (`6490000`) | `equipo` | 1, **10 códigos** |
 | `equipo_ilimitado` (`bwpwwK`) | 199.900 COP (`19990000`) | `equipo` | 1, **1 código de empresa** (hasta 100 equipos) |
-| `equipo_3_anual` (**pendiente**) | 226.900 COP (`22690000`) | `equipo` | 12, **3 códigos** |
-| `equipo_5_anual` (**pendiente**) | 344.900 COP (`34490000`) | `equipo` | 12, **5 códigos** |
-| `equipo_10_anual` (**pendiente**) | 589.900 COP (`58990000`) | `equipo` | 12, **10 códigos** |
-| `equipo_ilimitado_anual` (**pendiente**) | 1.819.900 COP (`181990000`) | `equipo` | 12, **1 código de empresa** (hasta 100 equipos) |
+| `equipo_3_anual` (`L2tYvn`) | 226.900 COP (`22690000`) | `equipo` | 12, **3 códigos** |
+| `equipo_5_anual` (`1GHEO4`) | 344.900 COP (`34490000`) | `equipo` | 12, **5 códigos** |
+| `equipo_10_anual` (`KlxLJz`) | 589.900 COP (`58990000`) | `equipo` | 12, **10 códigos** |
+| `equipo_ilimitado_anual` (`UUX2Tt`) | 1.819.900 COP (`181990000`) | `equipo` | 12, **1 código de empresa** (hasta 100 equipos) |
 
-Los anuales de Equipo están pendientes: faltan los links de Wompi y sus ramas en Make. En el escenario de canje, el ID del link ilimitado anual debe sumarse a la regla de 100 equipos (hoy solo reconoce `bwpwwK`), en los **dos** filtros que la usan. El link `premium_vida` se activa en Wompi solo mientras dure la oferta.
+Los anuales de Equipo comparten rama con su paquete mensual: el ID del link en la referencia decide si `meses` es 12 o 1, el texto del correo y el aviso de vencimiento (365 o 30 días). El link `premium_vida` se activa en Wompi solo mientras dure la oferta.
 
-Los demás están creados y conectados en Make. Cada rama comprueba el ID del link en la referencia del pago **y** el monto exacto.
+Todos están creados y conectados en Make. Cada rama comprueba el ID del link en la referencia del pago **y** el monto exacto.
 
-**Ramas de Equipo.** Un *Repeater* (3, 5 o 10 repeticiones) genera un código por vuelta y guarda su registro. Un *Text aggregator* junta los códigos en una lista y se envía **un solo correo**. Los códigos de Equipo no van atados al correo: su `code_hash` es `sha256(CODIGO + "|")`, con el email vacío, para que la empresa los reparta. En el escenario de canje, el límite de equipos es 3 por código, o 100 si la referencia del pago contiene `bwpwwK` (paquete ilimitado).
+**Ramas de Equipo.** Un *Repeater* (3, 5 o 10 repeticiones) genera un código por vuelta y guarda su registro. Un *Text aggregator* junta los códigos en una lista y se envía **un solo correo**. Los códigos de Equipo no van atados al correo: su `code_hash` es `sha256(CODIGO + "|")`, con el email vacío, para que la empresa los reparta. En el escenario de canje, el límite de equipos es 3 por código, o 100 si la referencia del pago contiene `bwpwwK` o `UUX2Tt` (paquete de hasta 100, mensual o anual).
 
 Las URLs de los links están en `CIPHERVAULT_WOMPI_LINK_MAP` (y como valor por defecto en `build.ps1`). Si llega un pago con un monto que no coincide con su link, no se genera ningún código.
 

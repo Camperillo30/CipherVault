@@ -16,7 +16,7 @@ def test_planes_nuevos():
     assert {p["plan"] for p in gcs.PLANES.values()} == {"premium"}
     assert [gcs.PLANES[k]["meses"] for k in ("premium_mensual", "premium_anual", "premium_vida")] == [1, 12, 1200]
     assert [gcs.PLANES[k]["precio_cop"] for k in ("premium_mensual", "premium_anual", "premium_vida")] == \
-        [9900, 89900, 149900]
+        [9900, 89900, 199900]
     assert gcs.get_features("free")["max_passwords"] == 50
     # los códigos "basic" emitidos antes siguen siendo válidos
     assert "basic" in gcs.REDEEMABLE_PLANS and "premium" in gcs.REDEEMABLE_PLANS
@@ -435,3 +435,16 @@ def test_oferta_de_por_vida_solo_en_sus_fechas(monkeypatch):
                          (date(2027, 3, 7), True), (date(2027, 3, 8), False)):
         assert ("premium_vida" in gcs.planes_en_venta(dia)) is visible
     assert "07/03/2027" in gcs.planes_en_venta(date(2027, 3, 5))["premium_vida"]["badge"]
+
+
+def test_links_anuales_y_de_por_vida(monkeypatch):
+    ids = {k: gcs.WOMPI_LINK_MAP[k].rsplit("/", 1)[1] for k in (*gcs.TEAM_PLANES_ANUAL, "premium_vida")}
+    assert ids == {"equipo_3_anual": "L2tYvn", "equipo_5_anual": "1GHEO4", "equipo_10_anual": "KlxLJz",
+                   "equipo_ilimitado_anual": "UUX2Tt", "premium_vida": "f8mX1I"}
+    assert gcs.equipo_anual_disponible()
+    monkeypatch.setenv("CIPHERVAULT_PRICE_PREMIUM_VIDA_COP", "149900")   # .env viejo
+    assert gcs._lifetime_price() == 199900
+
+
+def test_plan_anual_dura_un_anio_completo():
+    assert [gcs.cvl.license_days(m) for m in (1, 3, 12, 24, 1200)] == [30, 90, 365, 730, 36500]

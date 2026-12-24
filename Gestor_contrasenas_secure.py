@@ -270,22 +270,23 @@ def _env_json_map(key: str) -> dict:
 DEFAULT_WOMPI_LINKS = {
     "premium_mensual":  "https://checkout.wompi.co/l/KepI4g",
     "premium_anual":    "https://checkout.wompi.co/l/I75Zba",
-    "premium_vida":     "https://checkout.wompi.co/l/nfKj8q",
+    "premium_vida":     "https://checkout.wompi.co/l/f8mX1I",   # solo se muestra durante la oferta
     "equipo_3":         "https://checkout.wompi.co/l/eBC1hf",
     "equipo_5":         "https://checkout.wompi.co/l/5znGkS",
     "equipo_10":        "https://checkout.wompi.co/l/wnQAUN",
     "equipo_ilimitado": "https://checkout.wompi.co/l/bwpwwK",
-    # Equipo anual: agrega aquí (y en build.ps1) los links cuando existan en Wompi y sus ramas
-    # estén en Make. Mientras falte alguno, la app no ofrece el pago anual de Equipo.
-    #   "equipo_3_anual" (226.900) · "equipo_5_anual" (344.900)
-    #   "equipo_10_anual" (589.900) · "equipo_ilimitado_anual" (1.819.900)
+    "equipo_3_anual":         "https://checkout.wompi.co/l/L2tYvn",
+    "equipo_5_anual":         "https://checkout.wompi.co/l/1GHEO4",
+    "equipo_10_anual":        "https://checkout.wompi.co/l/KlxLJz",
+    "equipo_ilimitado_anual": "https://checkout.wompi.co/l/UUX2Tt",
 }
-# Links viejos que ya no se usan (precios anteriores del plan Equipo): si un .env antiguo
+# Links viejos que ya no se usan (precios anteriores de Equipo y del plan de por vida): si un .env antiguo
 # todavía los trae, se usan los de DEFAULT_WOMPI_LINKS.
 RETIRED_WOMPI_LINKS = {
     "https://checkout.wompi.co/l/5fZGtj",
     "https://checkout.wompi.co/l/1TY6Z1",
     "https://checkout.wompi.co/l/KUzO5b",
+    "https://checkout.wompi.co/l/nfKj8q",
 }
 WOMPI_LINK_MAP = {**DEFAULT_WOMPI_LINKS,
                   **{k: v for k, v in _env_json_map("CIPHERVAULT_WOMPI_LINK_MAP").items()
@@ -300,6 +301,13 @@ _PREMIUM_FEATURES = [
     "Verificación en dos pasos al entrar",
     "Soporte prioritario",
 ]
+
+
+def _lifetime_price() -> int:
+    """Precio del plan de por vida; ignora el anterior (149.900) si un .env viejo lo trae."""
+    price = _env_int("CIPHERVAULT_PRICE_PREMIUM_VIDA_COP", 199900)
+    return 199900 if price == 149900 else price
+
 
 # Precios solo informativos (texto en pantalla). El cobro real lo define el Payment
 # Link de Wompi correspondiente en WOMPI_LINK_MAP. Las tres opciones activan el mismo
@@ -330,7 +338,7 @@ PLANES = {
     "premium_vida": {
         "nombre":      "De por vida",
         "plan":        "premium",
-        "precio_cop":  _env_int("CIPHERVAULT_PRICE_PREMIUM_VIDA_COP", 149900),
+        "precio_cop":  _lifetime_price(),
         "periodo":     " pago único",
         "descripcion": "Un solo pago, sin suscripción ni renovaciones.",
         "color":       "#fdcb6e",
@@ -997,7 +1005,6 @@ class LicenseActivationManager:
     Ver GUIA_ACTIVACION_MAKE.md para configurar Make.
     """
 
-    DAYS_PER_MONTH = 30
     # Tope de meses por código. Las compras normales traen 1; el código de dueño (licencia
     # de por vida, emitido por ti en Make) usa 1200 meses (100 años).
     MAX_MESES = 1200
@@ -1147,7 +1154,7 @@ class LicenseActivationManager:
         (vencimiento = fecha del pago + meses). No crea una activación nueva."""
         if info.get("token"):
             return LicenseActivationManager._store_token(conn, user, info, wanted, record=False)
-        expiry = info["created"] + timedelta(days=LicenseActivationManager.DAYS_PER_MONTH * info["meses"])
+        expiry = info["created"] + timedelta(days=cvl.license_days(info["meses"]))
         if expiry <= datetime.now():
             raise ActivationError("La licencia de este código ya venció. Compra un plan para activar uno nuevo.")
         vault_salt = user.get("vault_salt")
@@ -1239,7 +1246,7 @@ class LicenseActivationManager:
             current = _parse_datetime(user.get("license_expiry") or "")
             if current and current > created and compute_effective_version(user)[2] in ("ok", "grace"):
                 start = current
-            expiry = start + timedelta(days=LicenseActivationManager.DAYS_PER_MONTH * meses)
+            expiry = start + timedelta(days=cvl.license_days(meses))
             if expiry <= datetime.now():
                 raise ActivationError(
                     f"Este código corresponde a un pago del {created:%d/%m/%Y} cuya vigencia "

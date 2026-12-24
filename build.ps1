@@ -134,10 +134,10 @@ function Get-ConfigJsonMap {
 }
 
 # Links de pago reales de Wompi (no son secretos). Se usan si .env no define CIPHERVAULT_WOMPI_LINK_MAP.
-$defaultWompiLinks = '{"premium_mensual":"https://checkout.wompi.co/l/KepI4g","premium_anual":"https://checkout.wompi.co/l/I75Zba","premium_vida":"https://checkout.wompi.co/l/nfKj8q","equipo_3":"https://checkout.wompi.co/l/eBC1hf","equipo_5":"https://checkout.wompi.co/l/5znGkS","equipo_10":"https://checkout.wompi.co/l/wnQAUN","equipo_ilimitado":"https://checkout.wompi.co/l/bwpwwK"}'
+$defaultWompiLinks = '{"premium_mensual":"https://checkout.wompi.co/l/KepI4g","premium_anual":"https://checkout.wompi.co/l/I75Zba","premium_vida":"https://checkout.wompi.co/l/f8mX1I","equipo_3":"https://checkout.wompi.co/l/eBC1hf","equipo_5":"https://checkout.wompi.co/l/5znGkS","equipo_10":"https://checkout.wompi.co/l/wnQAUN","equipo_ilimitado":"https://checkout.wompi.co/l/bwpwwK","equipo_3_anual":"https://checkout.wompi.co/l/L2tYvn","equipo_5_anual":"https://checkout.wompi.co/l/1GHEO4","equipo_10_anual":"https://checkout.wompi.co/l/KlxLJz","equipo_ilimitado_anual":"https://checkout.wompi.co/l/UUX2Tt"}'
 $wompiLinkMap = Get-ConfigJsonMap -Key "CIPHERVAULT_WOMPI_LINK_MAP" -Default $defaultWompiLinks
 # Links viejos del plan Equipo (precios anteriores): si el .env todavía los trae, se reemplazan.
-$retiredWompiLinks = @("https://checkout.wompi.co/l/5fZGtj", "https://checkout.wompi.co/l/1TY6Z1", "https://checkout.wompi.co/l/KUzO5b")
+$retiredWompiLinks = @("https://checkout.wompi.co/l/5fZGtj", "https://checkout.wompi.co/l/1TY6Z1", "https://checkout.wompi.co/l/KUzO5b", "https://checkout.wompi.co/l/nfKj8q")
 # Completa con los links por defecto los planes que el .env no trae (por ejemplo, los de Equipo).
 foreach ($prop in ($defaultWompiLinks | ConvertFrom-Json).PSObject.Properties) {
     if (-not ($wompiLinkMap.PSObject.Properties.Name -contains $prop.Name)) {
@@ -158,7 +158,7 @@ $embeddedDesktopConfig = [ordered]@{
     CIPHERVAULT_LICENSE_PUBKEY          = Get-ConfigValue -Key "CIPHERVAULT_LICENSE_PUBKEY"
     CIPHERVAULT_PRICE_PREMIUM_MENSUAL_COP = Get-ConfigValue -Key "CIPHERVAULT_PRICE_PREMIUM_MENSUAL_COP" -Default "9900"
     CIPHERVAULT_PRICE_PREMIUM_ANUAL_COP   = Get-ConfigValue -Key "CIPHERVAULT_PRICE_PREMIUM_ANUAL_COP" -Default "89900"
-    CIPHERVAULT_PRICE_PREMIUM_VIDA_COP    = Get-ConfigValue -Key "CIPHERVAULT_PRICE_PREMIUM_VIDA_COP" -Default "149900"
+    CIPHERVAULT_PRICE_PREMIUM_VIDA_COP    = $(if ((Get-ConfigValue -Key "CIPHERVAULT_PRICE_PREMIUM_VIDA_COP" -Default "199900") -eq "149900") { "199900" } else { Get-ConfigValue -Key "CIPHERVAULT_PRICE_PREMIUM_VIDA_COP" -Default "199900" })
     CIPHERVAULT_PRICE_EQUIPO_3_COP          = $(if ((Get-ConfigValue -Key "CIPHERVAULT_PRICE_EQUIPO_3_COP" -Default "24900") -eq "39900") { "24900" } else { Get-ConfigValue -Key "CIPHERVAULT_PRICE_EQUIPO_3_COP" -Default "24900" })
     CIPHERVAULT_PRICE_EQUIPO_5_COP          = $(if ((Get-ConfigValue -Key "CIPHERVAULT_PRICE_EQUIPO_5_COP" -Default "37900") -eq "59900") { "37900" } else { Get-ConfigValue -Key "CIPHERVAULT_PRICE_EQUIPO_5_COP" -Default "37900" })
     CIPHERVAULT_PRICE_EQUIPO_10_COP         = $(if ((Get-ConfigValue -Key "CIPHERVAULT_PRICE_EQUIPO_10_COP" -Default "64900") -eq "99900") { "64900" } else { Get-ConfigValue -Key "CIPHERVAULT_PRICE_EQUIPO_10_COP" -Default "64900" })
@@ -174,7 +174,7 @@ $linkMapProps = @($wompiLinkMap.PSObject.Properties)
 if ($linkMapProps.Count -eq 0) {
     Write-Warning "CIPHERVAULT_WOMPI_LINK_MAP esta vacio o no es JSON valido. El boton 'Comprar plan' no va a funcionar."
 } else {
-    foreach ($planKey in @("premium_mensual", "premium_anual", "premium_vida", "equipo_3", "equipo_5", "equipo_10", "equipo_ilimitado")) {
+    foreach ($planKey in @("premium_mensual", "premium_anual", "premium_vida", "equipo_3", "equipo_5", "equipo_10", "equipo_ilimitado", "equipo_3_anual", "equipo_5_anual", "equipo_10_anual", "equipo_ilimitado_anual")) {
         $match = $linkMapProps | Where-Object { $_.Name -eq $planKey -and -not [string]::IsNullOrWhiteSpace([string]$_.Value) }
         if (-not $match) {
             Write-Warning "CIPHERVAULT_WOMPI_LINK_MAP no tiene un link configurado para el plan '$planKey'."

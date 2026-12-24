@@ -132,6 +132,12 @@ def verify_token(public_b64: str, token: dict) -> dict:
     return fields
 
 
+def license_days(meses: int) -> int:
+    """Días que dura una licencia: 30 por mes y 365 por cada 12 meses (un plan anual es un año completo)."""
+    years, rest = divmod(meses, 12)
+    return 365 * years + DAYS_PER_MONTH * rest
+
+
 def meses_of(fields: dict) -> int:
     raw = str(fields.get("meses", ""))
     meses = int(raw) if raw.isdigit() else 1
@@ -165,7 +171,7 @@ def effective_plan(fields_list: list[dict]) -> tuple[str | None, datetime | None
     for fields in fields_list:
         created = parse_datetime(str(fields["created_at"]))
         start = expiry if expiry and expiry > created else created
-        expiry = start + timedelta(days=DAYS_PER_MONTH * meses_of(fields))
+        expiry = start + timedelta(days=license_days(meses_of(fields)))
         plan = str(fields["plan"]).lower()
         when = parse_datetime(str(fields.get("issued_at", "")))
         if when and (issued is None or when > issued):
