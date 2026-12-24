@@ -301,6 +301,25 @@ class DesarrolladorMixin:
             summary += f"\nEntradas inválidas (omitidas): {counts['invalid']}"
         return summary + extra
 
+    def _offer_delete_source(self, path: str, counts: dict):
+        """Ofrece borrar el archivo importado (está sin cifrar), pero solo si no quedó nada por
+        fuera: si faltan contraseñas, ese archivo puede ser la única copia que tiene el usuario."""
+        missing = counts["limit"] + counts["invalid"]
+        if missing:
+            g.messagebox.showwarning(
+                "Conserva el archivo",
+                f"{missing} contraseña(s) de este archivo NO se guardaron en CipherVault. No lo borres "
+                f"hasta tenerlas en otro lugar, y guárdalo en un sitio seguro porque está sin cifrar:\n{path}")
+            return
+        if counts["imported"] and g.messagebox.askyesno(
+                "Borrar el archivo",
+                "El archivo tiene tus contraseñas SIN CIFRAR. Ya están guardadas en CipherVault.\n\n"
+                f"¿Borrar ahora el archivo?\n{path}"):
+            try:
+                g.Path(path).unlink()
+            except OSError as exc:
+                g.messagebox.showwarning("No se pudo borrar", f"Bórralo a mano: {exc}")
+
     def _import_vault(self, path: str | None = None):
         """Importa contraseñas desde un respaldo .cvault de CipherVault o desde un CSV exportado
         por Chrome, Edge, Firefox, Bitwarden, LastPass, 1Password, KeePass, Apple u otro gestor."""
@@ -338,14 +357,7 @@ class DesarrolladorMixin:
             return
         extra = f"\nElementos que no son inicios de sesión: {skipped}" if skipped else ""
         g.messagebox.showinfo("Importación terminada", self._import_summary(counts, extra))
-        if counts["imported"] and g.messagebox.askyesno(
-                "Borrar el archivo",
-                "El archivo tiene tus contraseñas SIN CIFRAR. Ya están guardadas en CipherVault.\n\n"
-                f"¿Borrar ahora el archivo?\n{path}"):
-            try:
-                g.Path(path).unlink()
-            except OSError as exc:
-                g.messagebox.showwarning("No se pudo borrar", f"Bórralo a mano: {exc}")
+        self._offer_delete_source(path, counts)
         if hasattr(self, "content_frame") and self.content_frame.winfo_exists():
             self._tab_list()
 
@@ -367,14 +379,7 @@ class DesarrolladorMixin:
             return
         extra = f"\nFilas sin contraseña o que no son inicios de sesión: {skipped}" if skipped else ""
         g.messagebox.showinfo("Importación terminada", self._import_summary(counts, extra))
-        if counts["imported"] and g.messagebox.askyesno(
-                "Borrar el CSV",
-                "El archivo CSV tiene tus contraseñas SIN CIFRAR. Ya están guardadas en CipherVault.\n\n"
-                f"¿Borrar ahora el archivo?\n{path}"):
-            try:
-                g.Path(path).unlink()
-            except OSError as exc:
-                g.messagebox.showwarning("No se pudo borrar", f"Bórralo a mano: {exc}")
+        self._offer_delete_source(path, counts)
         if hasattr(self, "content_frame") and self.content_frame.winfo_exists():
             self._tab_list()
 

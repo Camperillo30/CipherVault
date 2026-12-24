@@ -163,7 +163,7 @@ Flujo de compra: la app abre el Payment Link de Wompi → Make genera un **códi
 
 | Plan | Contraseñas | Análisis, categorías y 2FA | Exportar | Respaldo automático | Precio |
 |---|---|---|---|---|---|
-| `free` | 50 | no | sí | no | gratis |
+| `free` | 5 | no | sí | no | gratis |
 | `premium` | ilimitadas | sí | sí | sí | 9.900 COP/mes · 89.900 COP/año · de por vida (199.900 COP) solo en ofertas por tiempo limitado |
 | `equipo` | ilimitadas | sí, + bóveda compartida, registro de actividad e informe de seguridad del equipo | sí | sí | por mes: 3 personas 24.900 (8.300 c/u) · 5 personas 37.900 (7.580 c/u) · 10 personas 64.900 (6.490 c/u) · hasta 100 personas 199.900 (máximo del plan). Pago anual, 24 % menos: 226.900 · 344.900 · 589.900 · 1.819.900 |
 
@@ -171,7 +171,7 @@ Los paquetes de Equipo los paga la empresa en un solo pago (mensual o anual), y 
 
 Las tres opciones de Premium activan el mismo plan; solo cambia la duración que Make guarda con el código (1, 12 o 1200 meses). El plan `basic` ya no se vende, pero los códigos emitidos antes siguen funcionando (ahora con contraseñas ilimitadas). Importar CSV y la auto-escritura están disponibles en todos los planes.
 
-Ya no hay período de prueba: se empieza en el plan gratis (50 contraseñas, sin análisis, categorías ni 2FA). El plan guardado en la base local va ligado al equipo: editarlo a mano o copiarlo a otro PC lo invalida. Con las **licencias firmadas** activadas (ver `servidor_licencias/LEEME.md`) tampoco sirve desensamblar el `.exe`: la licencia la firma un servidor con una clave privada que la app no tiene. Sin ellas se usa el sello anterior, que solo frena la manipulación casual.
+Ya no hay período de prueba: se empieza en el plan gratis (5 contraseñas, sin análisis, categorías ni 2FA). El plan guardado en la base local va ligado al equipo: editarlo a mano o copiarlo a otro PC lo invalida. Con las **licencias firmadas** activadas (ver `servidor_licencias/LEEME.md`) tampoco sirve desensamblar el `.exe`: la licencia la firma un servidor con una clave privada que la app no tiene. Sin ellas se usa el sello anterior, que solo frena la manipulación casual.
 
 ### Cuando un plan vence
 
@@ -179,7 +179,7 @@ Al vencer nunca se borra ni se bloquea nada: la bóveda vive en el equipo del cl
 
 - **Aviso previo:** 7 días antes del vencimiento la app avisa al entrar y muestra «Renovar plan» en el menú y en el panel. Si se renueva antes de que venza, el tiempo nuevo se suma al que queda.
 - **Período de gracia:** durante los 5 días siguientes al vencimiento el plan sigue completo, con un aviso para renovar (para quien solo olvidó pagar).
-- **Después:** la cuenta pasa al plan gratis. Si tiene más de 50 contraseñas, puede verlas, copiarlas, editarlas y **exportarlas** todas, pero no agregar nuevas hasta renovar o bajar de 50. Los códigos 2FA ya guardados se siguen mostrando (si no, el cliente quedaría por fuera de sus cuentas). La sincronización y los respaldos automáticos se detienen, y la verificación en dos pasos al entrar se sigue pidiendo hasta que el usuario la desactive.
+- **Después:** la cuenta pasa al plan gratis. Si tiene más de 5 contraseñas, puede verlas, copiarlas, editarlas y **exportarlas** todas, pero no agregar nuevas hasta renovar o bajar de 5. Los códigos 2FA ya guardados se siguen mostrando (si no, el cliente quedaría por fuera de sus cuentas). La sincronización y los respaldos automáticos se detienen, y la verificación en dos pasos al entrar se sigue pidiendo hasta que el usuario la desactive.
 - **Plan Equipo:** la bóveda compartida queda en **solo lectura** para todos: se puede ver y copiar, pero no agregar, editar, borrar ni administrar miembros hasta renovar.
 - Exportar a `.cvault` o CSV está disponible en todos los planes.
 

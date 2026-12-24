@@ -1477,11 +1477,11 @@ class DeveloperLicenseManager:
 # ══════════════════════════════════════════════
 #  VERSIONES Y LÍMITES
 # ══════════════════════════════════════════════
-# El plan gratis guarda hasta 50 contraseñas (antes 3): suficiente para probar de verdad.
+# El plan gratis guarda hasta 5 contraseñas (50 hasta la v3.4.5): alcanza para probar la app.
 # El plan gratis no incluye análisis de seguridad, categorías ni códigos 2FA (son de Premium).
 # Exportar sí está en todos los planes: las contraseñas son del usuario, y quien deja de pagar
-# (con más de 50 guardadas, por ejemplo) siempre debe poder llevárselas.
-FREE_MAX_PASSWORDS = 50
+# (con más de 5 guardadas, por ejemplo) siempre debe poder llevárselas.
+FREE_MAX_PASSWORDS = 5
 
 VERSIONS = {
 

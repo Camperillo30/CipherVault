@@ -377,7 +377,7 @@ def test_duplicar_contrasena(ui, monkeypatch):
 
 
 def test_plan_vencido_no_bloquea_datos(ui):
-    """Con más de 50 contraseñas y el plan vencido: todo se ve, se edita, se exporta y los
+    """Con más contraseñas que el plan gratis y el plan vencido: todo se ve, se edita, se exporta y los
     códigos 2FA guardados siguen visibles; solo no se pueden agregar nuevas."""
     app = ui
     register_and_login(app)
