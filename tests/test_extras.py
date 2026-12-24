@@ -17,7 +17,7 @@ def test_planes_nuevos():
     assert [gcs.PLANES[k]["meses"] for k in ("premium_mensual", "premium_anual", "premium_vida")] == [1, 12, 1200]
     assert [gcs.PLANES[k]["precio_cop"] for k in ("premium_mensual", "premium_anual", "premium_vida")] == \
         [9900, 89900, 199900]
-    assert gcs.get_features("free")["max_passwords"] == 5
+    assert gcs.get_features("free")["max_passwords"] == -1
     # los códigos "basic" emitidos antes siguen siendo válidos
     assert "basic" in gcs.REDEEMABLE_PLANS and "premium" in gcs.REDEEMABLE_PLANS
     assert gcs.get_features("basic")["max_passwords"] == -1
@@ -450,14 +450,30 @@ def test_plan_anual_dura_un_anio_completo():
     assert [gcs.cvl.license_days(m) for m in (1, 3, 12, 24, 1200)] == [30, 90, 365, 730, 36500]
 
 
-def test_importar_mas_del_limite_no_ofrece_borrar(ui, tmp_path):
-    """Si no cabe todo en el plan gratis, el archivo es la única copia de lo que falta."""
+def test_importar_mas_del_limite_no_ofrece_borrar(ui, monkeypatch, tmp_path):
+    """Si un plan tiene tope y no cabe todo, el archivo es la única copia de lo que falta."""
+    monkeypatch.setitem(gcs.VERSIONS["free"], "max_passwords", 5)
     app = ui
     register_and_login(app)
     csv_file = tmp_path / "chrome.csv"
     csv_file.write_text("name,url,username,password\n" + "".join(
         f"Sitio{i},https://sitio{i}.com,ana,Clave-Segura-{i}\n" for i in range(8)), encoding="utf-8")
     app._import_vault(str(csv_file))
-    assert app._count_passwords() == gcs.FREE_MAX_PASSWORDS == 5
+    assert app._count_passwords() == 5
     assert csv_file.exists()
     assert any("3 contraseña(s) de este archivo NO se guardaron" in m for _, _, m in app.calls)
+
+
+def test_plan_gratis_ilimitado_pero_sin_funciones_premium(ui, tmp_path):
+    app = ui
+    register_and_login(app)
+    csv_file = tmp_path / "chrome.csv"
+    csv_file.write_text("name,url,username,password\n" + "".join(
+        f"Sitio{i},https://sitio{i}.com,ana,Clave-Segura-{i}\n" for i in range(80)), encoding="utf-8")
+    app._import_vault(str(csv_file))
+    assert app._count_passwords() == 80 and not csv_file.exists()
+    app.calls.clear()
+    app._show_add_form(); app._tab_list(); app._tab_dashboard(); app._show_plans_screen(); app.root.update()
+    assert not any(t == "Límite alcanzado" for _, t, _ in app.calls)
+    free = gcs.get_features("free")
+    assert not any(free[k] for k in ("security_analysis", "categories", "totp", "sync", "login_2fa", "backup", "team"))

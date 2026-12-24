@@ -293,7 +293,8 @@ WOMPI_LINK_MAP = {**DEFAULT_WOMPI_LINKS,
                      if v and v.strip() not in RETIRED_WOMPI_LINKS}}
 
 _PREMIUM_FEATURES = [
-    "Contraseñas ilimitadas",
+    "Todo lo del plan gratis",
+    "Sincronización entre tus equipos",
     "Análisis de seguridad y filtraciones",
     "Categorías para organizar tus claves",
     "Copia de seguridad automática",
@@ -1477,11 +1478,12 @@ class DeveloperLicenseManager:
 # ══════════════════════════════════════════════
 #  VERSIONES Y LÍMITES
 # ══════════════════════════════════════════════
-# El plan gratis guarda hasta 5 contraseñas (50 hasta la v3.4.5): alcanza para probar la app.
-# El plan gratis no incluye análisis de seguridad, categorías ni códigos 2FA (son de Premium).
+# El plan gratis guarda contraseñas ilimitadas (50 hasta la v3.4.5); lo que se paga son las funciones.
+# -1 = sin límite. Con un número, toda la app vuelve a aplicar ese tope.
+# No incluye análisis de seguridad, categorías, 2FA, sincronización ni respaldo automático (Premium).
 # Exportar sí está en todos los planes: las contraseñas son del usuario, y quien deja de pagar
-# (con más de 5 guardadas, por ejemplo) siempre debe poder llevárselas.
-FREE_MAX_PASSWORDS = 5
+# siempre debe poder llevárselas.
+FREE_MAX_PASSWORDS = -1
 
 VERSIONS = {
 
@@ -3391,8 +3393,8 @@ class CipherVaultApp(GeneradorMixin, ContrasenasMixin, SeguridadMixin, PlanesMix
         elif self.user_version == "free":
             self._plan_banner(f, C["card"],
                 "🆓 Versión gratuita",
-                f"Usando {total}/{lim} contraseñas. Con Premium tienes contraseñas ilimitadas, "
-                "análisis de seguridad, respaldos y códigos 2FA.",
+                "Guardas contraseñas sin límite. Con Premium sumas sincronización entre tus equipos, "
+                "análisis de seguridad, respaldos automáticos y códigos 2FA.",
                 self._show_plans_screen, "💎 Comprar plan")
 
     def _plan_banner(self, parent, color, title, subtitle, cmd, btn_text):

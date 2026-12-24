@@ -376,14 +376,15 @@ def test_duplicar_contrasena(ui, monkeypatch):
         assert conn.execute("SELECT COUNT(*) FROM passwords").fetchone()[0] == 2
 
 
-def test_plan_vencido_no_bloquea_datos(ui):
-    """Con más contraseñas que el plan gratis y el plan vencido: todo se ve, se edita, se exporta y los
+def test_plan_vencido_no_bloquea_datos(ui, monkeypatch):
+    """Aunque el plan gratis tuviera un tope y el plan vencido: todo se ve, se edita, se exporta y los
     códigos 2FA guardados siguen visibles; solo no se pueden agregar nuevas."""
+    monkeypatch.setitem(gcs.VERSIONS["free"], "max_passwords", 5)
     app = ui
     register_and_login(app)
     vault = app.current_user["vault"]
     with gcs.db() as conn:
-        for i in range(gcs.FREE_MAX_PASSWORDS + 5):
+        for i in range(10):
             conn.execute("INSERT INTO passwords(user_id,service,username,password_encrypted,strength,"
                          "category,notes,url,totp) VALUES(?,?,?,?,?,?,?,?,?)",
                          (app.current_user["id"], gcs.enc_text(vault, f"S{i}"), gcs.enc_text(vault, "u"),
@@ -393,7 +394,7 @@ def test_plan_vencido_no_bloquea_datos(ui):
     assert app.user_version == "free"
     assert gcs.get_features(app.user_version)["export"]
     app._tab_list(); app.root.update()
-    assert len(app.tree.get_children()) == gcs.FREE_MAX_PASSWORDS + 5
+    assert len(app.tree.get_children()) == 10
 
     # agregar está bloqueado, con un mensaje que aclara que no se pierde nada
     app.calls.clear()

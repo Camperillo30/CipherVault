@@ -45,8 +45,8 @@ class PlanesMixin:
         self._label(header, "Todas las opciones incluyen Premium completo · Pago seguro con Wompi "
                             "(PSE, Nequi o tarjeta) · El plan se vincula al email usado en el pago",
                     color=g.C["muted"], font_size=10).pack(pady=(4, 0))
-        self._label(header, f"El plan gratis sigue disponible con hasta {g.FREE_MAX_PASSWORDS} contraseñas, "
-                            "y en todos los planes puedes exportar tu bóveda.",
+        self._label(header, "El plan gratis guarda contraseñas ilimitadas, y en todos los planes "
+                            "puedes exportar tu bóveda.",
                     color=g.C["muted"], font_size=9).pack(pady=(2, 0))
 
         # ── Tarjetas de planes ──────────────────────────────
