@@ -48,7 +48,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import tkinter as tk
@@ -275,6 +275,10 @@ DEFAULT_WOMPI_LINKS = {
     "equipo_5":         "https://checkout.wompi.co/l/5znGkS",
     "equipo_10":        "https://checkout.wompi.co/l/wnQAUN",
     "equipo_ilimitado": "https://checkout.wompi.co/l/bwpwwK",
+    # Equipo anual: agrega aquí (y en build.ps1) los links cuando existan en Wompi y sus ramas
+    # estén en Make. Mientras falte alguno, la app no ofrece el pago anual de Equipo.
+    #   "equipo_3_anual" (226.900) · "equipo_5_anual" (344.900)
+    #   "equipo_10_anual" (589.900) · "equipo_ilimitado_anual" (1.819.900)
 }
 # Links viejos que ya no se usan (precios anteriores del plan Equipo): si un .env antiguo
 # todavía los trae, se usan los de DEFAULT_WOMPI_LINKS.
@@ -336,6 +340,32 @@ PLANES = {
     },
 }
 
+# El plan de por vida no se vende siempre: es una oferta que se saca cada cierto tiempo.
+# Para sacarla, pon las dos fechas (AAAA-MM-DD, ambas incluidas), publica una versión y activa
+# el link en Wompi; al terminar, desactiva el link. Vacías = sin oferta. Quien ya lo compró
+# lo conserva: esto solo decide si aparece en la pantalla de planes.
+OFERTA_VIDA_DESDE = ""
+OFERTA_VIDA_HASTA = ""
+
+
+def oferta_vida_hasta(hoy: date | None = None) -> date | None:
+    """Último día de la oferta del plan de por vida si está vigente; si no, None."""
+    try:
+        desde, hasta = date.fromisoformat(OFERTA_VIDA_DESDE), date.fromisoformat(OFERTA_VIDA_HASTA)
+    except ValueError:
+        return None
+    return hasta if desde <= (hoy or date.today()) <= hasta else None
+
+
+def planes_en_venta(hoy: date | None = None) -> dict:
+    """Opciones de Premium que se muestran hoy (la de por vida, solo durante la oferta)."""
+    hasta = oferta_vida_hasta(hoy)
+    planes = {k: v for k, v in PLANES.items() if k != "premium_vida"}
+    if hasta:
+        planes["premium_vida"] = {**PLANES["premium_vida"],
+                                  "badge": f"OFERTA HASTA EL {hasta.strftime('%d/%m/%Y')}"}
+    return planes
+
 _TEAM_FEATURES = [
     "Premium completo para cada persona",
     "Bóveda compartida con roles (admin, editor, lector)",
@@ -348,31 +378,32 @@ _TEAM_FEATURES = [
 _RETIRED_TEAM_PRICES = {39900, 59900, 99900}
 
 
-def _team_plan(key: str, users: int | None, default_price: int) -> dict:
-    """Paquete del plan Equipo. users=None → usuarios ilimitados (un código de empresa)."""
+def _team_plan(key: str, users: int | None, default_price: int, anual: bool = False) -> dict:
+    """Paquete del plan Equipo. users=None → usuarios ilimitados (un código de empresa).
+    `ahorro_pct` compara con comprar un Premium de la misma duración para cada persona."""
     label = f"{users} usuarios" if users else "Hasta 100 usuarios"
     price = _env_int(f"CIPHERVAULT_PRICE_{key.upper()}_COP", default_price)
     if price in _RETIRED_TEAM_PRICES:          # precio viejo de un .env antiguo
         price = default_price
-    premium = PLANES["premium_mensual"]["precio_cop"]
+    premium = PLANES["premium_anual" if anual else "premium_mensual"]["precio_cop"]
     saving = round(100 * (1 - price / (premium * users))) if users and premium else 0
     return {
-        "nombre":      f"Equipo · {label}",
+        "nombre":      f"Equipo · {label}" + (" · Anual" if anual else ""),
         "plan":        "equipo",
         "usuarios":    users,
         "precio_cop":  price,
-        "periodo":     "/mes",
+        "periodo":     "/año" if anual else "/mes",
         "ahorro_pct":  saving,
         "descripcion": (f"{users} códigos de activación, uno por persona." if users else
                         "Un código de empresa para todo tu equipo: máximo 100 usuarios."),
         "color":       "#74b9ff",
-        "meses":       1,
+        "meses":       12 if anual else 1,
         "badge":       "EMPRESAS",
         "features":    _TEAM_FEATURES,
     }
 
 
-# Plan para empresas. Un solo pago mensual de la empresa y le llegan por correo los códigos
+# Plan para empresas. Un solo pago (mensual o anual) de la empresa y le llegan por correo los códigos
 # (o un código de empresa, en el paquete ilimitado) para repartir: estos códigos NO están
 # atados al correo de quien paga. Cada persona sale más barata que un Premium individual
 # (9.900/mes) y el plan suma funciones de administración que Premium no tiene.
@@ -382,7 +413,26 @@ TEAM_PLANES = {
     "equipo_10":        _team_plan("equipo_10", 10, 64900),    # 6.490 por persona (-34 %)
     "equipo_ilimitado": _team_plan("equipo_ilimitado", None, 199900),
 }
-ALL_PLANES = {**PLANES, **TEAM_PLANES}
+# Los mismos paquetes pagados por 12 meses: 24 % menos que doce pagos mensuales (igual que
+# Premium anual) y la empresa reparte los códigos una sola vez al año.
+TEAM_PLANES_ANUAL = {
+    "equipo_3_anual":         _team_plan("equipo_3_anual", 3, 226900, anual=True),
+    "equipo_5_anual":         _team_plan("equipo_5_anual", 5, 344900, anual=True),
+    "equipo_10_anual":        _team_plan("equipo_10_anual", 10, 589900, anual=True),
+    "equipo_ilimitado_anual": _team_plan("equipo_ilimitado_anual", None, 1819900, anual=True),
+}
+ALL_PLANES = {**PLANES, **TEAM_PLANES, **TEAM_PLANES_ANUAL}
+
+
+def equipo_anual_disponible() -> bool:
+    """True si los cuatro paquetes anuales tienen link de pago."""
+    return all(WompiHelper.has_link(key) for key in TEAM_PLANES_ANUAL)
+
+
+def ahorro_equipo_anual() -> int:
+    """Porcentaje que se ahorra con el pago anual frente a doce mensuales (el menor de los paquetes)."""
+    return min(int(100 * (1 - TEAM_PLANES_ANUAL[f"{key}_anual"]["precio_cop"] / (12 * plan["precio_cop"])))
+               for key, plan in TEAM_PLANES.items())
 
 # Planes que un código de activación firmado puede otorgar. "basic" ya no se vende,
 # pero se sigue aceptando para los códigos emitidos antes. "developer" no se vende:

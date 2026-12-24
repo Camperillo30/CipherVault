@@ -53,7 +53,7 @@ class PlanesMixin:
         plans_frame = g.tk.Frame(win, bg=g.C["bg"])
         plans_frame.pack(fill="both", expand=True, padx=30, pady=12)
 
-        for i, (plan_key, plan) in enumerate(g.PLANES.items()):
+        for i, (plan_key, plan) in enumerate(g.planes_en_venta().items()):
             outer_card = g.tk.Frame(plans_frame, bg=g.C["card"], padx=2, pady=2)
             outer_card.grid(row=0, column=i, padx=12, sticky="nsew")
             plans_frame.columnconfigure(i, weight=1)
@@ -111,15 +111,17 @@ class PlanesMixin:
         team = g.TEAM_PLANES["equipo_3"]
         strip = g.tk.Frame(win, bg=g.C["card"], padx=18, pady=10)
         strip.pack(fill="x", padx=42, pady=(0, 4))
+        # El botón va primero para que un texto largo no lo recorte.
+        g.tk.Button(strip, text="Ver paquetes", command=lambda: [win.destroy(), self._choose_team_plan()],
+                  bg=team["color"], fg="#000000", font=("Segoe UI", 10, "bold"), relief="flat",
+                  padx=12, pady=4, cursor="hand2").pack(side="right")
         team_price = f"COP {team['precio_cop']:,.0f}".replace(",", ".")
-        self._label(strip, f"👥 ¿Para tu empresa? Plan Equipo desde {team_price}/mes",
+        team_year = f" · anual con {g.ahorro_equipo_anual()} % menos" if g.equipo_anual_disponible() else ""
+        self._label(strip, f"👥 ¿Para tu empresa? Plan Equipo desde {team_price}/mes{team_year}",
                     bold=True, color=team["color"]).pack(side="left")
         self._label(strip, "  Hasta 34 % menos por persona · registro de actividad e informe de seguridad",
                     color=g.C["muted"],
                     font_size=9).pack(side="left")
-        g.tk.Button(strip, text="Ver paquetes", command=lambda: [win.destroy(), self._choose_team_plan()],
-                  bg=team["color"], fg="#000000", font=("Segoe UI", 10, "bold"), relief="flat",
-                  padx=12, pady=4, cursor="hand2").pack(side="right")
 
         # ── pie de pagina: explicacion breve y clara ─────────
         footer = g.tk.Frame(win, bg=g.C["bg"])
@@ -131,20 +133,33 @@ class PlanesMixin:
         self._btn(foot_btns, "Volver", win.destroy).pack(side="left", padx=6)
 
     def _choose_team_plan(self):
-        """Elige el paquete del plan Equipo y abre su pago."""
-        options = []
-        for key, plan in g.TEAM_PLANES.items():
-            price = f"COP {plan['precio_cop']:,.0f}".replace(",", ".")
-            per_user = (f" · {plan['precio_cop'] // plan['usuarios']:,.0f} por persona".replace(",", ".")
-                        + (f" (−{plan['ahorro_pct']} %)" if plan["ahorro_pct"] > 0 else "")
-                        if plan["usuarios"] else "")
-            options.append((key, f"{plan['nombre'].split('· ')[1]} — {price}/mes{per_user}"))
-        key = self._choose("Plan Equipo", "Un solo pago mensual de la empresa; te llegan por correo los códigos "
-                                          "para repartir. Incluye Premium para cada persona, bóveda compartida "
-                                          "con roles, registro de actividad e informe de seguridad.", options,
-                           inline=True)
+        """Elige la duración (mensual o anual) y el paquete del plan Equipo, y abre su pago."""
+        anual = False
+        while True:
+            key = self._choose("Plan Equipo", "Un solo pago de la empresa; te llegan por correo los códigos "
+                                              "para repartir. Incluye Premium para cada persona, bóveda "
+                                              "compartida con roles, registro de actividad e informe de "
+                                              "seguridad.", self._team_plan_options(anual), inline=True)
+            if key != "cambiar_periodo":
+                break
+            anual = not anual
         if key:
             self._show_wompi_checkout(key)
+
+    def _team_plan_options(self, anual: bool) -> list[tuple[str, str]]:
+        """Botones de la pantalla del plan Equipo: los paquetes y el cambio entre mensual y anual."""
+        options = []
+        if not anual and g.equipo_anual_disponible():
+            options.append(("cambiar_periodo", f"📅 Ver pago anual: ahorra {g.ahorro_equipo_anual()} %"))
+        for key, plan in (g.TEAM_PLANES_ANUAL if anual else g.TEAM_PLANES).items():
+            price = f"COP {plan['precio_cop']:,.0f}".replace(",", ".")
+            per_user = (f" · {plan['precio_cop'] // plan['usuarios']:,.0f} por persona{' al año' if anual else ''}".replace(",", ".")
+                        + (f" (−{plan['ahorro_pct']} %)" if plan["ahorro_pct"] > 0 else "")
+                        if plan["usuarios"] else "")
+            options.append((key, f"{plan['nombre'].split(' · ')[1]} — {price}{plan['periodo']}{per_user}"))
+        if anual:
+            options.append(("cambiar_periodo", "📅 Ver pago mensual"))
+        return options
 
     def _show_wompi_checkout(self, plan_key: str):
         """Abre el Payment Link fijo de Wompi para el plan y muestra las instrucciones de activación."""

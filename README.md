@@ -164,8 +164,8 @@ Flujo de compra: la app abre el Payment Link de Wompi → Make genera un **códi
 | Plan | Contraseñas | Análisis, categorías y 2FA | Exportar | Respaldo automático | Precio |
 |---|---|---|---|---|---|
 | `free` | 50 | no | sí | no | gratis |
-| `premium` | ilimitadas | sí | sí | sí | 9.900 COP/mes · 89.900 COP/año · 149.900 COP de por vida |
-| `equipo` | ilimitadas | sí, + bóveda compartida, registro de actividad e informe de seguridad del equipo | sí | sí | por mes: 3 personas 24.900 (8.300 c/u) · 5 personas 37.900 (7.580 c/u) · 10 personas 64.900 (6.490 c/u) · hasta 100 personas 199.900 (máximo del plan) |
+| `premium` | ilimitadas | sí | sí | sí | 9.900 COP/mes · 89.900 COP/año · de por vida (149.900 COP) solo en ofertas por tiempo limitado |
+| `equipo` | ilimitadas | sí, + bóveda compartida, registro de actividad e informe de seguridad del equipo | sí | sí | por mes: 3 personas 24.900 (8.300 c/u) · 5 personas 37.900 (7.580 c/u) · 10 personas 64.900 (6.490 c/u) · hasta 100 personas 199.900 (máximo del plan). Pago anual (próximamente), 24 % menos: 226.900 · 344.900 · 589.900 · 1.819.900 |
 
 Los paquetes de Equipo los paga la empresa en un solo pago mensual, y cada persona sale más barata que un Premium individual (9.900). Make envía al correo del pago 3, 5 o 10 códigos (uno por persona) o, en el paquete grande, un código de empresa para máximo 100 usuarios (100 equipos). Estos códigos **no** están atados al correo: cada empleado los activa en su propia cuenta. La app primero prueba el código con el correo de la cuenta y, si no existe, como código de equipo.
 

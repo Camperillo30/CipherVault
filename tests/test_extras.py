@@ -392,3 +392,46 @@ def _walk(w):
     for c in w.winfo_children():
         yield c
         yield from _walk(c)
+
+
+# ── Equipo anual y oferta de por vida ─────────────────────────
+def test_equipo_anual_precios():
+    planes = gcs.TEAM_PLANES_ANUAL
+    assert [p["precio_cop"] for p in planes.values()] == [226900, 344900, 589900, 1819900]
+    assert all(p["plan"] == "equipo" and p["meses"] == 12 and p["periodo"] == "/año" for p in planes.values())
+    assert [p["ahorro_pct"] for p in planes.values()] == [16, 23, 34, 0]
+    assert gcs.ahorro_equipo_anual() == 24
+    for key, mensual in gcs.TEAM_PLANES.items():
+        assert planes[f"{key}_anual"]["precio_cop"] < 12 * mensual["precio_cop"]
+        assert planes[f"{key}_anual"]["usuarios"] == mensual["usuarios"]
+
+
+def test_elegir_equipo_anual(ui, monkeypatch):
+    app = ui
+    register_and_login(app)
+    opened = []
+    monkeypatch.setattr(gcs.WompiHelper, "open_checkout", staticmethod(lambda key: opened.append(key) or True))
+    monkeypatch.setattr(gcs.WompiHelper, "has_link", staticmethod(lambda key: True))
+    app.choices[:] = ["cambiar_periodo", "equipo_5_anual"]
+    app._choose_team_plan()
+    app.root.update()
+    assert opened == ["equipo_5_anual"]
+    assert "226.900/año · 75.633 por persona al año (−16 %)" in app._team_plan_options(True)[0][1]
+
+
+def test_equipo_anual_oculto_sin_links(ui, monkeypatch):
+    monkeypatch.setattr(gcs, "WOMPI_LINK_MAP", {**gcs.WOMPI_LINK_MAP, "equipo_3_anual": ""})
+    assert [k for k, _ in ui._team_plan_options(False)] == list(gcs.TEAM_PLANES)
+
+
+def test_oferta_de_por_vida_solo_en_sus_fechas(monkeypatch):
+    from datetime import date
+    monkeypatch.setattr(gcs, "OFERTA_VIDA_DESDE", "")
+    monkeypatch.setattr(gcs, "OFERTA_VIDA_HASTA", "")
+    assert list(gcs.planes_en_venta()) == ["premium_mensual", "premium_anual"]
+    monkeypatch.setattr(gcs, "OFERTA_VIDA_DESDE", "2027-03-01")
+    monkeypatch.setattr(gcs, "OFERTA_VIDA_HASTA", "2027-03-07")
+    for dia, visible in ((date(2027, 2, 28), False), (date(2027, 3, 1), True),
+                         (date(2027, 3, 7), True), (date(2027, 3, 8), False)):
+        assert ("premium_vida" in gcs.planes_en_venta(dia)) is visible
+    assert "07/03/2027" in gcs.planes_en_venta(date(2027, 3, 5))["premium_vida"]["badge"]
