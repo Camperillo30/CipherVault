@@ -33,7 +33,7 @@ a = Analysis(
         'cryptography.hazmat.primitives.hashes',
         'tkinter', 'tkinter.ttk', 'tkinter.messagebox', 'tkinter.simpledialog', 'tkinter.filedialog',
         'sqlite3', 'logging.handlers',
-        'cv_extras', 'cv_sync', 'segno', 'cv_licencia', 'cv_portapapeles', 'cv_frases', 'cv_fortaleza',
+        'cv_extras', 'cv_actualizador', 'cv_sync', 'segno', 'cv_licencia', 'cv_portapapeles', 'cv_frases', 'cv_fortaleza',
         'ui_autoescritura', 'ui_configuracion', 'ui_contrasenas', 'ui_desarrollador',
         'ui_desarrollador_login', 'ui_dos_pasos', 'ui_generador', 'ui_planes', 'ui_seguridad', 'ui_sync_equipo',
         # Auto-escritura (pyobjc): atajo global, ventana activa y teclas

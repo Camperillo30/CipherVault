@@ -21,6 +21,7 @@
 | `cv_licencia.py` | Licencias firmadas Ed25519 (verificación con la clave pública) | No |
 | `cv_portapapeles.py` | Copia privada (fuera del historial de Windows/macOS) | No |
 | `cv_sync.py` | Sincronización por carpeta y bóveda de equipo con firmas | No |
+| `cv_actualizador.py` | Descarga, comprobación (SHA-256) y ejecución del instalador nuevo en Windows | No |
 | `cv_extras.py` | CSV/JSON, 2FA, kit de emergencia, auto-escritura, Windows Hello, aviso de versión | No (salvo la auto-escritura, que usa el sistema) |
 | `servidor_licencias/` | Servidor de firma (Cloudflare Workers, plan gratis) | — |
 

@@ -56,6 +56,7 @@ from tkinter import ttk, messagebox, simpledialog, filedialog
 
 from cryptography.fernet import Fernet, InvalidToken
 
+import cv_actualizador as cva
 import cv_extras as cvx
 import cv_sync as cvs  # noqa: F401  (lo usa ui_sync_equipo como g.cvs)
 import cv_portapapeles as cvp  # noqa: F401  (lo usan los módulos ui_* como g.<nombre>)
@@ -1534,7 +1535,7 @@ def get_features(version: str) -> dict:
 #  MARCA / COPYRIGHT
 # ══════════════════════════════════════════════
 APP_NAME = "CipherVault"
-APP_VERSION = "3.4.6"   # build.ps1 la usa para nombrar el instalador
+APP_VERSION = "3.5.0"   # build.ps1 la usa para nombrar el instalador
 SUPPORT_EMAIL = "ciphervaultpass@gmail.com"
 APP_AUTHOR = "S.C.A Solutions"
 APP_COPYRIGHT_YEAR = "2026"
@@ -1588,6 +1589,8 @@ THEMES = {
 }
 FONT_SCALES = {"Normal": 1.0, "Grande": 1.15, "Muy grande": 1.3}
 UPDATE_REPO = "Camperillo30/CipherVault"
+# Instalador que descarga el botón «Actualizar ahora» (nombre fijo, ver release.yml).
+WINDOWS_INSTALLER = "CipherVault-Setup.exe"
 # Página web de CipherVault (sección Descargas): la abre el botón «Descargar» del aviso de versión nueva.
 DOWNLOAD_PAGE_URL = "https://claude.ai/artifact/CE3mjxkr9kbVoju1Jr2SFo#gratis"
 
@@ -2866,6 +2869,7 @@ class CipherVaultApp(GeneradorMixin, ContrasenasMixin, SeguridadMixin, PlanesMix
         self._show_main()
         self._schedule_sync(500)
         self.root.after(4000, self._check_updates)
+        threading.Thread(target=cva.limpiar_restos, daemon=True).start()
         if status == "tampered" and user.get("activation_hash"):
             self._try_license_repair(user["id"])
         elif status == "tampered":
@@ -2957,11 +2961,97 @@ class CipherVaultApp(GeneradorMixin, ContrasenasMixin, SeguridadMixin, PlanesMix
         tk.Button(bar, text="✕", command=lambda: self._dismiss_update_banner(version),
                   relief="flat", bd=0, bg=bg, fg=fg, activebackground=bg, activeforeground=fg,
                   font=("Segoe UI", 11, "bold"), cursor="hand2", padx=8).pack(side="right", padx=(0, 6))
-        tk.Button(bar, text="Descargar", command=self._open_download_page,
-                  relief="flat", bd=0, bg="#ffffff", fg="#3d2fb0", activebackground="#ecebff",
-                  activeforeground="#3d2fb0", font=("Segoe UI", 10, "bold"), cursor="hand2",
-                  padx=14, pady=3).pack(side="right", padx=6, pady=6)
-        self.update_banner = bar
+        # Con la app instalada en Windows se actualiza sola; en los demás casos abre la web.
+        auto = cva.puede_actualizarse()
+        button = tk.Button(bar, text="Actualizar ahora" if auto else "Descargar",
+                           command=self._update_now if auto else self._open_download_page,
+                           relief="flat", bd=0, bg="#ffffff", fg="#3d2fb0", activebackground="#ecebff",
+                           activeforeground="#3d2fb0", disabledforeground="#3d2fb0",
+                           font=("Segoe UI", 10, "bold"), cursor="hand2", padx=14, pady=3)
+        button.pack(side="right", padx=6, pady=6)
+        self.update_banner, self._update_button = bar, button
+        if auto:
+            self._refresh_update_button()
+
+    # ── «Actualizar ahora» (Windows, ver cv_actualizador.py) ──
+    def _refresh_update_button(self):
+        """Pone en el botón el estado de la descarga (la franja se vuelve a crear al cambiar de
+        pantalla o al bloquear la sesión, así que el estado no vive en el botón)."""
+        button = getattr(self, "_update_button", None)
+        if button is None or not button.winfo_exists():
+            return
+        progress = getattr(self, "_update_progress", None)
+        if progress is not None:
+            button.config(text=f"Descargando… {progress} %", state="disabled")
+        elif getattr(self, "_update_ready", None):
+            button.config(text="Instalar y reiniciar", state="normal")
+        else:
+            button.config(text="Actualizar ahora", state="normal")
+
+    def _update_now(self):
+        """Descarga la versión nueva en segundo plano y, cuando está lista, ofrece instalarla."""
+        if getattr(self, "_update_ready", None):
+            self._install_update()
+            return
+        if getattr(self, "_update_progress", None) is not None:
+            return
+        self._update_progress = 0
+        self._refresh_update_button()
+        latest = {"percent": 0}
+
+        def work():
+            inst = cva.buscar_instalador(UPDATE_REPO, WINDOWS_INSTALLER, APP_VERSION)
+            return inst, cva.descargar(inst, WINDOWS_INSTALLER, lambda p: latest.update(percent=p))
+
+        def tick():
+            if self._update_progress is not None:
+                self._update_progress = latest["percent"]
+                self._refresh_update_button()
+                self.root.after(200, tick)
+
+        def done(result, error):
+            self._update_progress = None
+            if error:
+                self._update_failed(error)
+                return
+            self._update_ready = result
+            self._refresh_update_button()
+            # Si la sesión se bloqueó durante la descarga, no se interrumpe la pantalla de
+            # entrada: el botón «Instalar y reiniciar» queda en la franja al volver a entrar.
+            if self.current_user:
+                self._install_update()
+        self.root.after(200, tick)
+        self._run_background(work, done)
+
+    def _update_failed(self, error: Exception):
+        log.warning("No se pudo actualizar: %s", error)
+        self._update_ready = None
+        self._refresh_update_button()
+        reason = str(error) if isinstance(error, cva.ErrorActualizacion) else (
+            "No se pudo descargar la actualización. Revisa tu conexión a internet.")
+        if messagebox.askyesno("Actualizar", f"{reason}\n\n¿Quieres abrir la página de descargas?"):
+            self._open_download_page()
+
+    def _install_update(self):
+        """Pregunta, lanza el instalador y cierra la app (el instalador la vuelve a abrir)."""
+        inst, path = self._update_ready
+        if not messagebox.askyesno(
+                "Actualizar",
+                f"CipherVault {inst.version} está lista. La app se cerrará, se actualizará y volverá a "
+                "abrirse sola en unos segundos.\n\nSi estás escribiendo una contraseña, guárdala "
+                "antes.\n\n¿Actualizar ahora?"):
+            return
+        try:
+            cva.lanzar_instalador(path, inst.sha256)
+        except cva.ErrorActualizacion as exc:
+            self._update_failed(exc)
+            return
+        except OSError:
+            log.exception("No se pudo abrir el instalador de la actualización")
+            self._update_failed(cva.ErrorActualizacion("No se pudo abrir el instalador de la actualización."))
+            return
+        log.info("Actualizando a la versión %s", inst.version)
+        self.root.destroy()
 
     def _dismiss_update_banner(self, version: str):
         """Cierra la franja; no vuelve a salir para esta versión (sí para la siguiente)."""

@@ -69,6 +69,7 @@ En Mac no está Windows Hello; todo lo demás funciona igual (bóveda, 2FA, sinc
 ## Archivos
 
 - `Gestor_contrasenas_secure.py`: núcleo de la aplicación (configuración, base de datos, criptografía, licencias, inicio de sesión y panel principal).
+- `cv_actualizador.py`: «Actualizar ahora» en Windows: descarga el instalador publicado, comprueba su SHA-256 y lo ejecuta.
 - `cv_extras.py`: importar/exportar CSV, códigos 2FA y verificación en dos pasos al entrar, kit de emergencia en PDF, auto-escritura y Windows Hello.
 - `cv_sync.py`: sincronización por carpeta (`.cvsync`) y bóveda de equipo (`.cvteam`, claves X25519 y firmas Ed25519).
 - `ui_*.py`: las pantallas de la app, separadas por tema (generador, contraseñas, seguridad, planes, configuración, dos pasos, exportar/importar y Dev Tools, auto-escritura y Windows Hello, sincronización y equipo).

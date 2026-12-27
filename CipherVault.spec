@@ -46,7 +46,7 @@ a = Analysis(
         'sqlite3',
         'logging.handlers',
         'winreg',
-        'cv_extras',
+        'cv_extras', 'cv_actualizador',
         'cv_sync', 'segno', 'cv_licencia', 'cv_portapapeles', 'cv_frases', 'cv_fortaleza',
         'ui_autoescritura', 'ui_configuracion', 'ui_contrasenas', 'ui_desarrollador',
         'ui_desarrollador_login', 'ui_dos_pasos', 'ui_generador', 'ui_planes', 'ui_seguridad', 'ui_sync_equipo',

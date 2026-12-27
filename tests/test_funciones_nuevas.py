@@ -199,3 +199,38 @@ def test_importar_json_de_bitwarden(ui, tmp_path):
     app.selected_password_id = 1
     data = app._get_pwd_data()
     assert data["service"] == "Slack" and data["totp"] == "JBSWY3DPEHPK3PXP"
+
+
+def test_actualizar_ahora_desde_la_franja(ui, monkeypatch, tmp_path):
+    app, cva = ui, gcs.cva
+    register_and_login(app)
+    inst = cva.Instalador("9.0.0", "https://example.invalid", "0" * 64, 10)
+    lanzados, cerrada, respuestas = [], [], [False, True]
+    monkeypatch.setattr(app, "_run_background", lambda func, done: done(func(), None))
+    monkeypatch.setattr(cvx, "latest_release", lambda repo: {"version": "9.0.0", "url": "", "prerelease": False})
+    monkeypatch.setattr(cva, "puede_actualizarse", lambda: True)
+    monkeypatch.setattr(cva, "buscar_instalador", lambda *a: inst)
+    monkeypatch.setattr(cva, "descargar", lambda i, nombre, avance: tmp_path / nombre)
+    monkeypatch.setattr(cva, "lanzar_instalador", lambda ruta, sha: lanzados.append((ruta, sha)))
+    monkeypatch.setattr(gcs.messagebox, "askyesno", lambda *a, **k: respuestas.pop(0))
+    app._check_updates(force=True)
+    boton = _boton(app.update_banner, "Actualizar ahora")
+    with monkeypatch.context() as m:
+        m.setattr(app.root, "destroy", lambda: cerrada.append(True))
+        boton.invoke()                                   # descarga y pregunta: «No»
+        assert not lanzados and not cerrada
+        app._show_main()                                 # la franja nueva recuerda la descarga
+        _boton(app.update_banner, "Instalar y reiniciar").invoke()
+    assert lanzados == [(tmp_path / "CipherVault-Setup.exe", inst.sha256)] and cerrada == [True]
+
+
+def test_si_la_actualizacion_falla_ofrece_la_web(ui, monkeypatch):
+    app, cva = ui, gcs.cva
+    register_and_login(app)
+    abiertos = []
+    monkeypatch.setattr(app, "_run_background", lambda func, done: done(None, OSError("sin red")))
+    monkeypatch.setattr(gcs.webbrowser, "open", lambda url, *a, **k: abiertos.append(url))
+    monkeypatch.setattr(gcs.messagebox, "askyesno", lambda *a, **k: True)
+    monkeypatch.setattr(cva, "puede_actualizarse", lambda: True)
+    app._update_now()
+    assert abiertos == [gcs.DOWNLOAD_PAGE_URL] and app._update_progress is None
